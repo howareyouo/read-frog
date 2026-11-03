@@ -1,4 +1,3 @@
-import debounce from "debounce"
 import type { Config } from "@/types/config/config"
 import { isLLMProviderConfig } from "@/types/config/provider"
 import { getCachedConfig } from "@/utils/config/storage"
@@ -30,8 +29,6 @@ import {
 import {
   findStaleBilingualLayoutSource,
   findStaleTranslationOnlyAnchor,
-  getBilingualTranslationStateForWrapper,
-  wasCharacterDataChangeExtensionDriven,
   wasNodeRemovedByExtension,
 } from "@/utils/host/translate/core/translation-state"
 import { translateWalkedElement } from "@/utils/host/translate/core/translation-walker"
@@ -54,17 +51,12 @@ import { resolvePageTranslationProviderOrNull } from "@/utils/providers/provider
 import { removeReactShadowHost } from "@/utils/react-shadow-host/create-shadow-host"
 import { createWorkPacer } from "@/utils/scheduler"
 import { getEffectiveSiteRule } from "@/utils/site-rules/effective"
+import { isSelfInflictedRecord, isWalkabilityAttributeMutation } from "./mutation-classifier"
+import { RetranslationScheduler } from "./retranslation-scheduler"
 import { TitleTranslator } from "./title-translator"
 
 type SimpleIntersectionOptions = Omit<IntersectionObserverInit, "threshold"> & {
   threshold?: number
-}
-
-type DebouncedRetry = (() => void) & { clear: () => void }
-
-interface RetranslationBudget {
-  windowStart: number
-  passes: number
 }
 
 interface IPageTranslationManager {
@@ -132,12 +124,13 @@ export class PageTranslationManager implements IPageTranslationManager {
   private intersectionOptions: IntersectionObserverInit
   private walkBlockedElementsCache = new WeakSet<HTMLElement>()
   private refreshingTranslatedSources = new WeakSet<HTMLElement>()
-  private translatedSourceMutationVersions = new WeakMap<HTMLElement, number>()
-  private retranslationBudgets = new WeakMap<HTMLElement, RetranslationBudget>()
-  private retranslateRetries = new WeakMap<HTMLElement, DebouncedRetry>()
-  // Strong and enumerable so stop() can cancel in-flight retries; entries are
-  // removed when a retry fires, so the set only holds armed timers.
-  private pendingRetranslateRetries = new Set<DebouncedRetry>()
+  // Budgets, staleness versions and debounced retries for the retranslation
+  // loop live behind the scheduler seam; see retranslation-scheduler.ts.
+  private retranslationScheduler = new RetranslationScheduler({
+    windowMs: PageTranslationManager.RETRANSLATE_WINDOW_MS,
+    maxPassesPerWindow: PageTranslationManager.MAX_PASSES_PER_WINDOW,
+    retryDebounceMs: PageTranslationManager.RETRANSLATE_RETRY_DEBOUNCE_MS,
+  })
   private translationSessionVersion = 0
   /** Pending initial chunked walk; mutation handling serializes behind it. */
   private initialWalkDone: Promise<void> | null = null
@@ -390,11 +383,7 @@ export class PageTranslationManager implements IPageTranslationManager {
     this.walkId = null
     this.walkBlockedElementsCache = new WeakSet()
     this.refreshingTranslatedSources = new WeakSet()
-    this.translatedSourceMutationVersions = new WeakMap()
-    this.pendingRetranslateRetries.forEach((retry) => retry.clear())
-    this.pendingRetranslateRetries.clear()
-    this.retranslateRetries = new WeakMap()
-    this.retranslationBudgets = new WeakMap()
+    this.retranslationScheduler.reset()
     this.titleTranslator.stopDocumentTitleTracking()
 
     if (this.intersectionObserver) {
@@ -714,60 +703,6 @@ export class PageTranslationManager implements IPageTranslationManager {
     this.observeIsolatedDescendantsMutations(container)
   }
 
-  private static readonly SELF_NODE_CLASSES = [
-    CONTENT_WRAPPER_CLASS,
-    REACT_SHADOW_HOST_CLASS,
-    SPINNER_CLASS,
-  ]
-
-  private isExtensionUtilityNode(node: Node): boolean {
-    return (
-      isHTMLElement(node) &&
-      PageTranslationManager.SELF_NODE_CLASSES.some((cls) => node.classList.contains(cls))
-    )
-  }
-
-  /**
-   * Mutations the extension itself causes (wrapper/spinner/error-UI churn) must
-   * not re-enter the staleness/traversal pipeline, or every translation becomes
-   * fuel for the next retranslation (#1831). Site-driven removals of our
-   * wrappers stay classified as host mutations so they retranslate once.
-   */
-  private isSelfInflictedRecord(record: MutationRecord): boolean {
-    // Wrapper classes/styles are set before insertion and data-read-frog-*
-    // labels are not observed, so attribute records are never self-caused.
-    if (record.type === "attributes") return false
-    // In-place swaps/restores write the site's own text nodes (no wrapper
-    // ancestor); classify by the exact value the extension last wrote.
-    if (record.type === "characterData" && wasCharacterDataChangeExtensionDriven(record.target)) {
-      return true
-    }
-    const targetElement = isHTMLElement(record.target) ? record.target : record.target.parentElement
-    const wrapperElement = targetElement?.closest<HTMLElement>(`.${CONTENT_WRAPPER_CLASS}`)
-    if (wrapperElement) {
-      // In-wrapper churn is normally our own (#1831) — but a divergence from
-      // the post-insertion snapshot means the SITE rewrote our wrapper content
-      // (truncation scripts like CNBC's, #1918). Those records must reach the
-      // staleness walk so the budgeted retranslation repairs the wrapper. The
-      // null snapshot covers the construction window and error-UI wrappers,
-      // keeping their churn classified self-inflicted exactly as before.
-      const state = getBilingualTranslationStateForWrapper(wrapperElement)
-      return !(
-        state &&
-        state.wrapperTextContent !== null &&
-        wrapperElement.textContent !== state.wrapperTextContent
-      )
-    }
-    if (record.type !== "childList") return false
-    const added = [...record.addedNodes]
-    const removed = [...record.removedNodes]
-    if (added.length === 0 && removed.length === 0) return false
-    return (
-      added.every((node) => this.isExtensionUtilityNode(node)) &&
-      removed.every((node) => this.isExtensionUtilityNode(node) && wasNodeRemovedByExtension(node))
-    )
-  }
-
   /**
    * When the SITE removes a subtree containing our error UI or spinners, none
    * of the extension's cleanup paths run: the React root never unmounts and
@@ -799,7 +734,7 @@ export class PageTranslationManager implements IPageTranslationManager {
       if (record.type === "childList") {
         this.cleanupDetachedTranslationArtifacts(record.removedNodes)
       }
-      if (!this.isSelfInflictedRecord(record)) hostRecords.push(record)
+      if (!isSelfInflictedRecord(record)) hostRecords.push(record)
     }
     if (hostRecords.length === 0) return
 
@@ -829,10 +764,7 @@ export class PageTranslationManager implements IPageTranslationManager {
       const staleAnchor = findStaleTranslationOnlyAnchor(target)
       if (staleAnchor) staleTranslatedSources.add(staleAnchor)
     }
-    staleTranslatedSources.forEach((source) => {
-      const nextVersion = (this.translatedSourceMutationVersions.get(source) ?? 0) + 1
-      this.translatedSourceMutationVersions.set(source, nextVersion)
-    })
+    staleTranslatedSources.forEach((source) => this.retranslationScheduler.markStale(source))
 
     const needsTraversalHandling = hostRecords.some((record) => record.type !== "characterData")
     if (staleTranslatedSources.size === 0 && !needsTraversalHandling) return
@@ -864,7 +796,7 @@ export class PageTranslationManager implements IPageTranslationManager {
           if (addedEls.some((other) => other !== node && other.contains(node))) continue
           void this.observeTopLevelParagraphs(node, config, { chunked: true })
         }
-      } else if (this.isWalkabilityAttributeMutation(rec)) {
+      } else if (isWalkabilityAttributeMutation(rec)) {
         const el = rec.target
         if (isHTMLElement(el) && this.didChangeToWalkable(el, config)) {
           void this.observeTopLevelParagraphs(el, config, { chunked: true })
@@ -886,7 +818,6 @@ export class PageTranslationManager implements IPageTranslationManager {
   ): Promise<void> {
     const walkId = this.walkId
     const refreshingSources = this.refreshingTranslatedSources
-    const mutationVersions = this.translatedSourceMutationVersions
     if (
       !this.isPageTranslating ||
       this.translationSessionVersion !== sessionVersion ||
@@ -902,13 +833,13 @@ export class PageTranslationManager implements IPageTranslationManager {
     let passes = 0
     try {
       do {
-        if (!this.consumeRetranslationBudget(source)) {
+        if (!this.retranslationScheduler.consumeBudget(source)) {
           // Budget exhausted: converge later instead of looping now (#1831).
           this.scheduleRetranslateRetry(source, sessionVersion)
           return
         }
         passes += 1
-        handledVersion = mutationVersions.get(source) ?? 0
+        handledVersion = this.retranslationScheduler.versionOf(source) ?? 0
         if (config.pageTranslation.mode === "translationOnly") {
           // Swapped-anchor staleness: translateNodes routes to the
           // translationOnly path, which restores surviving swaps first so the
@@ -925,7 +856,7 @@ export class PageTranslationManager implements IPageTranslationManager {
         this.translationSessionVersion === sessionVersion &&
         this.walkId === walkId &&
         source.isConnected &&
-        (mutationVersions.get(source) ?? 0) !== handledVersion &&
+        this.retranslationScheduler.versionOf(source) !== handledVersion &&
         passes < PageTranslationManager.MAX_REFRESH_PASSES
       )
       if (
@@ -933,43 +864,23 @@ export class PageTranslationManager implements IPageTranslationManager {
         this.translationSessionVersion === sessionVersion &&
         this.walkId === walkId &&
         source.isConnected &&
-        (mutationVersions.get(source) ?? 0) !== handledVersion
+        this.retranslationScheduler.versionOf(source) !== handledVersion
       ) {
         // Still dirty after the pass cap — defer the follow-up.
         this.scheduleRetranslateRetry(source, sessionVersion)
       }
     } finally {
       refreshingSources.delete(source)
-      if (mutationVersions.get(source) === handledVersion) {
-        mutationVersions.delete(source)
+      if (this.retranslationScheduler.versionOf(source) === handledVersion) {
+        this.retranslationScheduler.clearVersion(source)
       }
     }
   }
 
-  private consumeRetranslationBudget(source: HTMLElement): boolean {
-    const now = Date.now()
-    const budget = this.retranslationBudgets.get(source)
-    if (!budget || now - budget.windowStart > PageTranslationManager.RETRANSLATE_WINDOW_MS) {
-      this.retranslationBudgets.set(source, { windowStart: now, passes: 1 })
-      return true
-    }
-    if (budget.passes >= PageTranslationManager.MAX_PASSES_PER_WINDOW) return false
-    budget.passes += 1
-    return true
-  }
-
   private scheduleRetranslateRetry(source: HTMLElement, sessionVersion: number): void {
-    let retry = this.retranslateRetries.get(source)
-    if (!retry) {
-      const debounced = debounce(() => {
-        this.pendingRetranslateRetries.delete(debounced)
-        void this.runScheduledRetranslate(source, sessionVersion)
-      }, PageTranslationManager.RETRANSLATE_RETRY_DEBOUNCE_MS) as unknown as DebouncedRetry
-      retry = debounced
-      this.retranslateRetries.set(source, retry)
-    }
-    this.pendingRetranslateRetries.add(retry)
-    retry()
+    this.retranslationScheduler.scheduleRetry(source, () => {
+      void this.runScheduledRetranslate(source, sessionVersion)
+    })
   }
 
   private async runScheduledRetranslate(
@@ -978,21 +889,11 @@ export class PageTranslationManager implements IPageTranslationManager {
   ): Promise<void> {
     if (!this.isPageTranslating || this.translationSessionVersion !== sessionVersion) return
     // No pending mutation version means the source converged in the meantime.
-    if (this.translatedSourceMutationVersions.get(source) === undefined) return
+    if (this.retranslationScheduler.versionOf(source) === undefined) return
     const config = await getCachedConfig()
     if (!config) return
     if (!this.isPageTranslating || this.translationSessionVersion !== sessionVersion) return
     await this.retranslateChangedSource(source, config, sessionVersion)
-  }
-
-  private isWalkabilityAttributeMutation(record: MutationRecord): boolean {
-    return (
-      record.type === "attributes" &&
-      (record.attributeName === "style" ||
-        record.attributeName === "class" ||
-        record.attributeName === "hidden" ||
-        record.attributeName === "aria-hidden")
-    )
   }
 
   /**
