@@ -1,6 +1,5 @@
 import { browser, storage } from "#imports"
 import type { Config } from "@/types/config/config"
-import type { ProviderConfig } from "@/types/config/provider"
 import { isLLMProviderConfig } from "@/types/config/provider"
 import type { BatchQueueConfig, RequestQueueConfig } from "@/types/config/translate"
 import { batchQueueConfigSchema } from "@/types/config/translate"
@@ -8,21 +7,16 @@ import type { SubtitlePromptContext, WebPagePromptContext } from "@/types/conten
 import { putBatchRequestRecord } from "@/utils/batch-request-record"
 import { CONFIG_STORAGE_ITEM, getCachedConfig } from "@/utils/config/storage"
 import { DEFAULT_CONFIG } from "@/utils/constants/config"
-import {
-  BATCH_SEGMENT_LINE_PATTERN,
-  joinBatchSegments,
-  normalizeSegmentAnchorEscapes,
-} from "@/utils/constants/prompt"
+import { joinBatchSegments } from "@/utils/constants/prompt"
 import {
   BATCH_TIMEOUT_PER_CHAR_MS,
   DEFAULT_BATCH_CONFIG,
   MAX_BATCH_TIMEOUT_MS,
 } from "@/utils/constants/translate"
-import { generateArticleSummary } from "@/utils/content/summary"
+import { getOrGenerateSummary } from "@/utils/content/summary"
 import { cleanText } from "@/utils/content/utils"
 import { db } from "@/utils/db/dexie/db"
 import { getCachedValue, putCachedValue } from "@/utils/db/dexie/validated-cache"
-import { toError } from "@/utils/error/message"
 import { Sha256Hex } from "@/utils/hash"
 import type { PromptResolver } from "@/utils/host/translate/api/ai"
 import { executeTranslate } from "@/utils/host/translate/execute-translate"
@@ -35,34 +29,22 @@ import { logger } from "@/utils/logger"
 import { onMessage } from "@/utils/message"
 import { getSubtitlesTranslatePrompt } from "@/utils/prompts/subtitles"
 import { getTranslatePrompt } from "@/utils/prompts/translate"
+import { watchProviderConfigForCooldownReset } from "@/utils/providers/cooldown-config-watch"
 import {
-  apiKeyCooldownId,
-  classifyCredentialFailureOrThrow,
-  listProviderApiKeys,
-  listProviderModelIds,
-  modelIdCooldownId,
-} from "@/utils/providers/credential-rotation"
-import {
-  getUsableFeatureProviderIds,
-  getUsableLLMFeatureProviderIds,
   hasUsableLLMFeatureProvider,
   resolveRotatingProviderRefForFeature,
 } from "@/utils/providers/feature-provider-resolver"
 import {
-  clearProviderCooldown,
-  isProviderCoolingDown,
-  markProviderCoolingDown,
-  soonestCooldownRecoveryMs,
-} from "@/utils/providers/provider-cooldown"
+  executeWithProviderFailover,
+  getLocalProviderConfig,
+  type QueuedTranslationProvider,
+} from "@/utils/providers/provider-failover"
 import type { SerializableProviderRef } from "@/utils/providers/provider-ref"
-import {
-  canProviderRefGenerateText,
-  getProviderCacheIdentity,
-} from "@/utils/providers/provider-ref"
-import { BatchCountMismatchError, BatchQueue } from "@/utils/request/batch-queue"
-import { CancelledScopeRegistry, TranslationCancelledError } from "@/utils/request/cancellation"
+import { canProviderRefGenerateText } from "@/utils/providers/provider-ref"
+import { parseBatchResult } from "@/utils/request/batch-parsing"
+import { BatchQueue } from "@/utils/request/batch-queue"
+import { CancelledScopeRegistry } from "@/utils/request/cancellation"
 import { RequestQueue } from "@/utils/request/request-queue"
-import { attachRequestErrorMeta, rateLimitRequestError } from "@/utils/request/retry-policy"
 import { toFriendlyTranslationErrorMessage } from "@/utils/subtitles/processor/friendly-error"
 import {
   buildSubtitleHashComponents,
@@ -72,12 +54,7 @@ import {
 } from "@/utils/translation-identity"
 import { generateTextForProviderRef } from "./background-stream"
 import { ensureInitializedConfig } from "./config"
-
-export type QueuedTranslationProvider = ProviderConfig | SerializableProviderRef
-
-function getLocalProviderConfig(provider: QueuedTranslationProvider): ProviderConfig {
-  return "kind" in provider ? provider.config : provider
-}
+import { buildTranslationScopeKey, intakeTranslationRequest } from "./translation-intake"
 
 async function executeQueuedTranslation<TContext>(
   text: string,
@@ -98,64 +75,6 @@ async function executeQueuedTranslation<TContext>(
     getLocalProviderConfig(provider),
     promptResolver,
     options,
-  )
-}
-
-/**
- * Parse a batch response back to per-segment translations by matching each
- * line-initial `[seg N]` anchor and realigning by N (not by position), so a
- * model that reorders or echoes anchors cannot silently shift translations
- * onto the wrong source texts.
- *
- * - No anchors at all → the model answered a single unanchored input (or
- *   dropped every anchor): return one trimmed segment and let the caller's
- *   count check turn a wrong count into a retry/per-item fallback.
- * - Anchors present but ids are not exactly 0..expectedCount-1 (missing,
- *   duplicated, out-of-range, reordered) → BatchCountMismatchError, same
- *   retry/fallback budget as a count mismatch. A contiguous in-order prefix
- *   (0..k-1) rides along as the error's `partialResults` salvage: the queue
- *   resolves those tasks directly and only re-requests the missing tail.
- */
-function parseBatchResult(result: string, expectedCount: number): string[] {
-  const trimmed = normalizeSegmentAnchorEscapes(result).trim()
-  const anchorMatches = [...trimmed.matchAll(BATCH_SEGMENT_LINE_PATTERN)]
-  if (anchorMatches.length === 0) {
-    return [trimmed]
-  }
-
-  const byId = new Map<number, string>()
-  anchorMatches.forEach((match, index) => {
-    const id = Number(match[1])
-    if (byId.has(id)) {
-      throw new BatchCountMismatchError(expectedCount, anchorMatches.length, [...byId.values()])
-    }
-    const start = (match.index ?? 0) + match[0].length
-    const nextAnchor = anchorMatches[index + 1]
-    const end = nextAnchor?.index ?? trimmed.length
-    byId.set(id, trimmed.slice(start, end).trim())
-  })
-
-  const ids = [...byId.keys()]
-  if (ids.length === expectedCount && ids.every((id, index) => id === index)) {
-    return Array.from({ length: expectedCount }, (_, id) => byId.get(id)!)
-  }
-
-  // Contiguous in-order prefix (seg 0..k-1, k < expected): the common failure
-  // is a model merging the last two subtitle cues, which are mid-sentence
-  // fragments, into one segment. Those k ids are still correctly aligned, so
-  // salvage them and let the queue's fallback re-request only the missing
-  // tail — instead of discarding k good translations and re-paying all
-  // expectedCount as individual requests. Interior gaps or reordering shift
-  // every later segment, so nothing is salvageable there.
-  if (ids.length > 0 && ids.length < expectedCount && ids.every((id, index) => id === index)) {
-    const salvaged = ids.map((id) => byId.get(id)!)
-    throw new BatchCountMismatchError(expectedCount, ids.length, salvaged, salvaged)
-  }
-
-  throw new BatchCountMismatchError(
-    expectedCount,
-    ids.length,
-    ids.map((id) => byId.get(id)!),
   )
 }
 
@@ -205,153 +124,6 @@ async function executeBatchTranslation<TContext>(
   return parseBatchResult(result, dataList.length)
 }
 
-/**
- * Send one subtitles request across the feature's provider list.
- *
- * The user selected several providers so that one running out of quota is not
- * all of them running out. Until now a 429 only paused the queue and retried
- * the *same* provider — the healthy ones beside it never got a turn, and the
- * video stalled on one key's cooldown. Each refusal parks its provider for a
- * while (see `provider-cooldown`), so every retry lands somewhere else, and
- * only once the whole list has refused does the error reach the queue and pause
- * it — widened to the first recovery in the fleet rather than the last
- * provider's own guess.
- *
- * `seed` is the provider the batch was assigned at flush time; it keeps the
- * "one provider per batch" property for the common (successful) case.
- */
-export async function executeWithProviderFailover<T>(args: {
-  config: Config
-  requireLLM: boolean
-  seed?: QueuedTranslationProvider | null
-  signal?: AbortSignal
-  run: (provider: QueuedTranslationProvider) => Promise<T>
-}): Promise<T> {
-  const { config, requireLLM, signal, run } = args
-  const candidates = requireLLM
-    ? getUsableLLMFeatureProviderIds(config, "videoSubtitles")
-    : getUsableFeatureProviderIds(config, "videoSubtitles")
-  const tried = new Set<string>()
-  let seed = args.seed ?? null
-  let lastError: unknown
-
-  for (;;) {
-    let provider: QueuedTranslationProvider | null = null
-    if (seed) {
-      const seedId = getLocalProviderConfig(seed).id
-      if (!tried.has(seedId) && !isProviderCoolingDown(seedId)) {
-        provider = seed
-      }
-      seed = null
-    }
-    provider ??= resolveRotatingProviderRefForFeature("videoSubtitles", config, {
-      requireLLM,
-      excludeIds: tried,
-    })
-    if (!provider) break
-
-    const providerId = getLocalProviderConfig(provider).id
-    tried.add(providerId)
-    try {
-      const result = await run(provider)
-      // Proof of recovery: drop the backoff this provider accumulated earlier.
-      clearProviderCooldown(providerId)
-      return result
-    } catch (error) {
-      const { reason, retryAfterMs } = classifyCredentialFailureOrThrow(error)
-      markProviderCoolingDown(providerId, reason, retryAfterMs)
-      lastError = error
-    }
-
-    // A cancelled or aborted round must not spend another provider.
-    if (signal?.aborted) throw lastError
-  }
-
-  if (lastError === undefined) {
-    const recoveryMs = soonestCooldownRecoveryMs(candidates)
-    if (candidates.length > 0 && recoveryMs > 0) {
-      // Nothing selectable, but only because the fleet is cooling: hand the
-      // queue a rate-limit error so it waits for the first recovery instead of
-      // failing the batch (and, for 401s, draining everything behind it).
-      throw rateLimitRequestError("All subtitles providers are cooling down", recoveryMs)
-    }
-    throw new Error("No subtitles translation provider available")
-  }
-
-  // Widened over the whole candidate list, not just the providers this request
-  // happened to burn: if another one is free in 2s, the queue should be back to
-  // work in 2s.
-  const recoveryMs = soonestCooldownRecoveryMs(candidates)
-  if (recoveryMs > 0) {
-    // The first recovery in the fleet, not the last provider's own window: the
-    // retry that follows the pause will be routed to whichever one is back.
-    throw attachRequestErrorMeta(toError(lastError), { retryAfterMs: recoveryMs })
-  }
-  throw lastError
-}
-
-/**
- * One cached, queued summary generation for both the page summary and the
- * video summary. The two were byte-for-byte identical apart from which parts
- * went into the cache key, so the key parts are the parameter and everything
- * else — the double-check inside the thunk, the empty-string sentinel that
- * keeps a failed generation from being cached as a hit, the queue admission —
- * is shared.
- */
-async function getOrGenerateSummary(args: {
-  title: string
-  textContent: string
-  providerRef: SerializableProviderRef
-  cacheKeyParts: string[]
-  requestQueue: RequestQueue
-}): Promise<string | null> {
-  const { title, textContent, providerRef, cacheKeyParts, requestQueue } = args
-  const preparedText = cleanText(textContent)
-  if (!preparedText) {
-    return null
-  }
-
-  const cacheKey = Sha256Hex(...cacheKeyParts, getProviderCacheIdentity(providerRef))
-
-  const cached = await getCachedValue(db.articleSummaryCache, cacheKey, (record) => record.summary)
-  if (cached) {
-    logger.info("Using cached summary")
-    return cached
-  }
-
-  const thunk = async (signal?: AbortSignal) => {
-    const cachedAgain = await getCachedValue(
-      db.articleSummaryCache,
-      cacheKey,
-      (record) => record.summary,
-    )
-    if (cachedAgain) {
-      return cachedAgain
-    }
-
-    const summary = await generateArticleSummary(title, textContent, providerRef, {
-      signal,
-      generate: (payload, runOptions) => generateTextForProviderRef(payload, runOptions),
-    })
-    if (!summary) {
-      return ""
-    }
-
-    await putCachedValue(db.articleSummaryCache, { key: cacheKey, summary })
-
-    logger.info("Generated and cached new summary")
-    return summary
-  }
-
-  try {
-    const summary = await requestQueue.enqueue(thunk, Date.now(), cacheKey)
-    return summary || null
-  } catch (error) {
-    logger.warn("Failed to get/generate summary:", error)
-    return null
-  }
-}
-
 export interface TranslateBatchData<TContext = unknown> {
   text: string
   langConfig: Config["language"]
@@ -371,19 +143,6 @@ export interface TranslateBatchData<TContext = unknown> {
   // start). Only subtitles set it; a below-min batch holds until its earliest
   // deadline nears instead of force-flushing at batchDelay.
   dueAt?: number
-}
-
-/**
- * Compose the cancellation scope from the message sender and the content
- * script's session id. Building it background-side from `sender.tab.id` makes
- * cross-tab cancellation impossible by construction.
- */
-function buildTranslationScopeKey(
-  sender: { tab?: { id?: number } } | undefined,
-  sessionId: string | undefined,
-): string | undefined {
-  const tabId = sender?.tab?.id
-  return typeof tabId === "number" && sessionId ? `${tabId}:${sessionId}` : undefined
 }
 
 interface TranslationQueueSetupConfig<TContext = unknown> {
@@ -744,78 +503,67 @@ export function setUpWebPageTranslationQueue(): void {
       webContent: normalizePromptContextValue(webContent),
       webSummary: normalizePromptContextValue(webSummary),
     }
-    const hashComponents = await buildWebPageHashComponents(
+
+    return await intakeTranslationRequest<WebTranslationPromptContext, string>({
       text,
-      providerRef,
-      { sourceCode: langConfig.sourceCode, targetCode: langConfig.targetCode },
-      enableAIContentAware ?? false,
-      textFormat ?? "plain",
-      preserveLineBreaks ?? false,
+      langConfig,
+      scheduleAt,
       context,
-      providerCacheIdentity,
-    )
-    hashComponents.push(...extraHashTags)
-    const hash = Sha256Hex(...hashComponents)
-
-    // Check cache first — unless the user asked for a fresh translation. The
-    // existing entry is left untouched unless the fresh request succeeds below.
-    if (!forceRetranslation) {
-      const cachedTranslation = await getValidatedCachedTranslation(
-        hash,
-        text,
-        validateHtmlAttributeMarkers,
-      )
-      if (cachedTranslation !== undefined) return cachedTranslation
-    }
-
-    // The cache lookup above yielded — the session's cancel may have drained
-    // the queues while this handler was suspended. Enqueueing now would park
-    // an undraininable task on a dead scope, so abort instead (the content
-    // side swallows this error).
-    if (scope && cancelledScopes.has(scope)) {
-      throw new TranslationCancelledError(scope)
-    }
-
-    let result: string
-
-    if (shouldUseBatchQueue(providerRef)) {
-      const data = {
-        text,
-        langConfig,
-        provider: providerRef,
-        hash,
-        scheduleAt,
-        context,
-        scope,
-      }
-      result = await batchQueue.enqueue(data)
-    } else {
-      // Create thunk based on type and params
-      const thunk = (signal?: AbortSignal) =>
-        executeTranslate(
+      buildHashComponents: (context) =>
+        buildWebPageHashComponents(
           text,
-          langConfig,
-          getLocalProviderConfig(providerRef),
-          getTranslatePrompt,
-          {
-            textFormat,
-            preserveLineBreaks,
-            signal,
-          },
-        )
-      result = await requestQueue.enqueue(thunk, scheduleAt, hash, scope ? [scope] : undefined)
-    }
-
-    if (validateHtmlAttributeMarkers) {
-      assertHtmlAttributeMarkerIntegrity(text, result)
-    }
-
-    // Cache the translation result if successful
-    if (result) {
-      await putCachedValue(db.translationCache, { key: hash, translation: result })
-    }
-
-    return result
+          providerRef,
+          { sourceCode: langConfig.sourceCode, targetCode: langConfig.targetCode },
+          enableAIContentAware ?? false,
+          textFormat ?? "plain",
+          preserveLineBreaks ?? false,
+          context,
+          providerCacheIdentity,
+        ),
+      extraHashTags,
+      forceRetranslation,
+      scope,
+      isScopeCancelled: (scopeKey) => cancelledScopes.has(scopeKey),
+      readCache: (hash) => getValidatedCachedTranslation(hash, text, validateHtmlAttributeMarkers),
+      route: async ({ hash, context, scope }) => {
+        let result: string
+        if (shouldUseBatchQueue(providerRef)) {
+          result = await batchQueue.enqueue({
+            text,
+            langConfig,
+            provider: providerRef,
+            hash,
+            scheduleAt,
+            context,
+            scope,
+          })
+        } else {
+          // Create thunk based on type and params
+          const thunk = (signal?: AbortSignal) =>
+            executeTranslate(
+              text,
+              langConfig,
+              getLocalProviderConfig(providerRef),
+              getTranslatePrompt,
+              {
+                textFormat,
+                preserveLineBreaks,
+                signal,
+              },
+            )
+          result = await requestQueue.enqueue(thunk, scheduleAt, hash, scope ? [scope] : undefined)
+        }
+        if (validateHtmlAttributeMarkers) {
+          assertHtmlAttributeMarkerIntegrity(text, result)
+        }
+        return result
+      },
+      writeCache: async (hash, result) => {
+        await putCachedValue(db.translationCache, { key: hash, translation: result })
+      },
+      // An empty-string translation is a failure, not a cacheable result.
+      shouldWriteCache: (result) => result.length > 0,
+    })
   })
 
   onMessage("getOrGenerateWebPageSummary", async (message) => {
@@ -832,6 +580,7 @@ export function setUpWebPageTranslationQueue(): void {
       providerRef,
       cacheKeyParts: [webTitle, Sha256Hex(cleanText(webContent))],
       requestQueue,
+      generate: generateTextForProviderRef,
     })
   })
 
@@ -862,61 +611,6 @@ export function setUpWebPageTranslationQueue(): void {
       batchQueue.cancelWhere((scope) => scope.startsWith(prefix))
       requestQueue.cancelWhere((scope) => scope.startsWith(prefix))
     })
-  })
-}
-
-/**
- * A provider the user just edited — new key, new model, new endpoint — is a
- * different service as far as a cooldown is concerned. Without this, fixing a
- * typo'd key would still cost up to a minute of being skipped, which reads as
- * "the extension ignores what I just changed".
- *
- * Only EDITED rows are invalidated (an earlier version cleared every provider
- * on any providersConfig change, discarding cooldowns untouched rows had
- * earned). A row's entries live under its plain id AND under the composite
- * credential ids its keys/models can occupy — both the previous and the next
- * values, so a removed key's parked entry is dropped too (see
- * credential-rotation for the composite id scheme).
- */
-function clearProviderCooldownEntries(
-  providerId: string,
-  previous: ProviderConfig | undefined,
-  next: ProviderConfig | undefined,
-): void {
-  clearProviderCooldown(providerId)
-  for (const providerConfig of [previous, next]) {
-    if (!providerConfig || !isLLMProviderConfig(providerConfig)) continue
-    for (const apiKey of listProviderApiKeys(providerConfig)) {
-      clearProviderCooldown(apiKeyCooldownId(providerId, apiKey))
-    }
-    for (const modelId of listProviderModelIds(providerConfig)) {
-      clearProviderCooldown(modelIdCooldownId(providerId, modelId))
-    }
-  }
-}
-
-function watchProviderConfigForCooldownReset(): void {
-  let lastProvidersConfig: ProviderConfig[] | null = null
-  storage.watch<Config>(CONFIG_STORAGE_ITEM, (newConfig) => {
-    if (!newConfig?.providersConfig) return
-    const nextProvidersConfig = newConfig.providersConfig
-    if (lastProvidersConfig !== null) {
-      const lastById = new Map(lastProvidersConfig.map((provider) => [provider.id, provider]))
-      const nextById = new Map(nextProvidersConfig.map((provider) => [provider.id, provider]))
-      for (const [id, lastProvider] of lastById) {
-        const nextProvider = nextById.get(id)
-        if (nextProvider && JSON.stringify(nextProvider) === JSON.stringify(lastProvider)) {
-          continue
-        }
-        clearProviderCooldownEntries(id, lastProvider, nextProvider)
-      }
-      for (const [id, nextProvider] of nextById) {
-        if (!lastById.has(id)) {
-          clearProviderCooldownEntries(id, undefined, nextProvider)
-        }
-      }
-    }
-    lastProvidersConfig = nextProvidersConfig
   })
 }
 
@@ -982,21 +676,6 @@ export function setUpSubtitlesTranslationQueue(): void {
       webDescription: normalizePromptContextValue(webDescription),
       videoSummary: normalizePromptContextValue(summary),
     }
-    const hashComponents = await buildSubtitleHashComponents(
-      text,
-      useBatchQueue,
-      { sourceCode: langConfig.sourceCode, targetCode: langConfig.targetCode },
-      enableAIContentAware,
-      context,
-      subtitlesTextContent ?? "",
-    )
-    const hash = Sha256Hex(...hashComponents)
-
-    const cached = await getCachedValue(db.translationCache, hash, (record) => record.translation)
-    if (cached) {
-      return { translation: cached }
-    }
-
     // Anchor the urgency deadline at receive time, pulled ahead by the
     // translate lead, so the batch's hold window reflects how long the cue
     // actually has before playback minus the head start the request needs to
@@ -1004,37 +683,66 @@ export function setUpSubtitlesTranslationQueue(): void {
     const dueAt = typeof startsInMs === "number" ? Date.now() + startsInMs : undefined
 
     try {
-      let result: string
-      if (useBatchQueue) {
-        // Same context for the whole look-ahead window → same
-        // (provider-agnostic) batchKey → the batch queue composes every
-        // uncached cue in this window — and in later windows, until it fills
-        // or a cue comes due — into ONE request (P4). The provider is chosen
-        // per batch by resolveBatchProvider above.
-        result = await batchQueue.enqueue({ text, langConfig, hash, scheduleAt, dueAt, context })
-      } else {
-        // Resolved INSIDE the thunk, per attempt: a provider picked at enqueue
-        // time would be baked into the closure and re-tried on every retry,
-        // which is the same bug the batch path had. The rotation skips
-        // providers that are cooling, so a retry lands on a fresh one.
-        const thunk = (signal?: AbortSignal) =>
-          executeWithProviderFailover({
-            config,
-            requireLLM: false,
-            signal,
-            run: (provider) =>
-              executeTranslate(
+      return {
+        translation: await intakeTranslationRequest<SubtitlePromptContext, string>({
+          text,
+          langConfig,
+          scheduleAt,
+          context,
+          buildHashComponents: (context) =>
+            buildSubtitleHashComponents(
+              text,
+              useBatchQueue,
+              { sourceCode: langConfig.sourceCode, targetCode: langConfig.targetCode },
+              enableAIContentAware,
+              context,
+              subtitlesTextContent ?? "",
+            ),
+          readCache: async (hash) =>
+            (await getCachedValue(db.translationCache, hash, (record) => record.translation)) ||
+            undefined,
+          route: async ({ hash }) => {
+            if (useBatchQueue) {
+              // Same context for the whole look-ahead window → same
+              // (provider-agnostic) batchKey → the batch queue composes every
+              // uncached cue in this window — and in later windows, until it
+              // fills or a cue comes due — into ONE request (P4). The provider
+              // is chosen per batch by resolveBatchProvider above.
+              return await batchQueue.enqueue({
                 text,
                 langConfig,
-                getLocalProviderConfig(provider),
-                getSubtitlesTranslatePrompt,
-                { signal },
-              ),
-          })
-        result = await requestQueue.enqueue(thunk, scheduleAt, hash, undefined, { dueAt })
+                hash,
+                scheduleAt,
+                dueAt,
+                context,
+              })
+            }
+            // Resolved INSIDE the thunk, per attempt: a provider picked at
+            // enqueue time would be baked into the closure and re-tried on
+            // every retry, which is the same bug the batch path had. The
+            // rotation skips providers that are cooling, so a retry lands on a
+            // fresh one.
+            const thunk = (signal?: AbortSignal) =>
+              executeWithProviderFailover({
+                config,
+                requireLLM: false,
+                signal,
+                run: (provider) =>
+                  executeTranslate(
+                    text,
+                    langConfig,
+                    getLocalProviderConfig(provider),
+                    getSubtitlesTranslatePrompt,
+                    { signal },
+                  ),
+              })
+            return await requestQueue.enqueue(thunk, scheduleAt, hash, undefined, { dueAt })
+          },
+          writeCache: async (hash, result) => {
+            await putCachedValue(db.translationCache, { key: hash, translation: result })
+          },
+        }),
       }
-      await putCachedValue(db.translationCache, { key: hash, translation: result })
-      return { translation: result }
     } catch (error) {
       // A failed cue reports null; the content side keeps every cue that
       // succeeded and only surfaces this message when none did (P5).
@@ -1062,6 +770,7 @@ export function setUpSubtitlesTranslationQueue(): void {
       // would miss the cache on every re-render.
       cacheKeyParts: [Sha256Hex(cleanText(subtitlesContext))],
       requestQueue,
+      generate: generateTextForProviderRef,
     })
   })
 }

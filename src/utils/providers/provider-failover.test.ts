@@ -7,8 +7,8 @@ import {
   markProviderCoolingDown,
 } from "@/utils/providers/provider-cooldown"
 import { attachRequestErrorMeta, getRequestErrorMeta } from "@/utils/request/retry-policy"
-import type { QueuedTranslationProvider } from "./translation-queues"
-import { executeWithProviderFailover } from "./translation-queues"
+import type { QueuedTranslationProvider } from "./provider-failover"
+import { executeWithProviderFailover } from "./provider-failover"
 
 // Same structural fixture as the resolver tests: the failover path only reads
 // the feature's provider ids and each provider's id/enabled/capability.
