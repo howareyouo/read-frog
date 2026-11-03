@@ -13,10 +13,9 @@ import { serializeProviderRef } from "@/utils/providers/provider-ref"
 import { resolveProviderRefForCapability } from "@/utils/providers/provider-registry"
 import { TranslationCancelledError } from "@/utils/request/cancellation"
 import {
-  buildWebPageHashComponents,
+  buildInMemoryTranslationCacheKey,
   normalizeWebPagePromptContext,
 } from "@/utils/translation-identity"
-import { Sha256Hex } from "../../hash"
 import { sendMessage } from "../../message"
 import { getInMemoryTranslation, storeInMemoryTranslation } from "./in-memory-translation-cache"
 import { prepareTranslationText } from "./text-preparation"
@@ -75,12 +74,14 @@ export interface TranslateTextOptions {
   }
   providerConfig: UnwrappedProviderRef
   /**
-   * Overrides the per-provider cache identity (`JSON.stringify(providerConfig)`)
-   * in the request hash. The page path passes the feature's provider-SET
-   * identity so the round-robin rotation cannot fragment the caches: the
-   * specific rotating instance is a load-distribution detail, not part of the
-   * request's meaning — any selected provider's translation is acceptable.
-   * Per-provider identity remains the default for single-dispatch surfaces.
+   * Passed through on the wire; the background uses it INSTEAD OF the
+   * per-provider cache identity (`JSON.stringify(providerConfig)`) when it
+   * composes the request identity. The page path passes the feature's
+   * provider-SET identity so the round-robin rotation cannot fragment the
+   * caches: the specific rotating instance is a load-distribution detail, not
+   * part of the request's meaning — any selected provider's translation is
+   * acceptable. Per-provider identity remains the default for single-dispatch
+   * surfaces.
    */
   providerCacheIdentity?: string
   enableAIContentAware?: boolean
@@ -128,20 +129,6 @@ export async function translateTextCore(options: TranslateTextOptions): Promise<
   const normalizedWebPageContext = normalizeWebPagePromptContext(webPageContext)
   const providerRef = serializeProviderRef(providerConfig)
 
-  const hashComponents = await buildWebPageHashComponents(
-    preparedText,
-    providerRef,
-    { sourceCode: langConfig.sourceCode, targetCode: langConfig.targetCode },
-    enableAIContentAware,
-    textFormat,
-    preserveLineBreaks,
-    normalizedWebPageContext,
-    providerCacheIdentity,
-  )
-
-  // Add extra hash tags for cache differentiation
-  hashComponents.push(...extraHashTags)
-
   // Final gate before dispatch: if the page-translation session that owned
   // this request has ended (or been replaced) while we were preparing it,
   // abort instead of enqueueing. Sending now would either be unscoped (if the
@@ -155,9 +142,10 @@ export async function translateTextCore(options: TranslateTextOptions): Promise<
     throw new TranslationCancelledError(sessionId)
   }
 
-  const hash = Sha256Hex(...hashComponents)
-
-  // In-tab memory tier over the background cache, same hash identity.
+  // In-tab memory tier over the background cache, keyed by the lightweight
+  // in-tab key — NOT the background's storage key (that one is recomputed
+  // behind the wire from the semantic fields sent below, and is heavier:
+  // provider identity and prompt context live in it).
   // Virtualized pages (X articles/timelines) destroy and recreate paragraph
   // nodes on scroll; the recreated nodes re-enter this pipeline for text the
   // tab already translated, and paying the message round trip again makes the
@@ -165,8 +153,15 @@ export async function translateTextCore(options: TranslateTextOptions): Promise<
   // page-translation runs (sessionId) so input/selection behavior is
   // untouched; forceRetranslation bypasses the read exactly like it bypasses
   // the background cache, but its fresh result still lands in the store below.
+  const memoryKey = buildInMemoryTranslationCacheKey(
+    preparedText,
+    langConfig,
+    textFormat,
+    preserveLineBreaks,
+    extraHashTags,
+  )
   if (sessionId !== undefined && !forceRetranslation) {
-    const memoryHit = getInMemoryTranslation(hash)
+    const memoryHit = getInMemoryTranslation(memoryKey)
     if (memoryHit !== undefined) {
       return isNoTranslationSentinel(memoryHit) ? "" : memoryHit
     }
@@ -177,9 +172,11 @@ export async function translateTextCore(options: TranslateTextOptions): Promise<
     langConfig,
     providerRef,
     scheduleAt: Date.now(),
-    hash,
     textFormat,
     preserveLineBreaks,
+    enableAIContentAware,
+    extraHashTags,
+    providerCacheIdentity,
     webTitle: normalizedWebPageContext?.webTitle,
     webDescription: normalizedWebPageContext?.webDescription,
     webContent: normalizedWebPageContext?.webContent,
@@ -190,7 +187,7 @@ export async function translateTextCore(options: TranslateTextOptions): Promise<
   if (sessionId !== undefined) {
     // Raw result, sentinel included, so a "no translation needed" verdict is
     // remembered too; the mapping below stays the single mapping point.
-    storeInMemoryTranslation(hash, result)
+    storeInMemoryTranslation(memoryKey, result)
   }
   // The sentinel must be mapped here and only here: every batch-pipeline
   // consumer (page paragraphs, document title, input translation, selection

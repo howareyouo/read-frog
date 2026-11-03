@@ -3,6 +3,7 @@ import { LANG_CODE_TO_EN_NAME } from "@read-frog/definitions"
 import { isLLMProviderConfig } from "@/types/config/provider"
 import type { TranslationTextFormat } from "@/types/config/translate"
 import type { WebPagePromptContext } from "@/types/content"
+import { Sha256Hex } from "@/utils/hash"
 import { prepareTranslationText } from "@/utils/host/translate/text-preparation"
 import { getTranslatePrompt } from "@/utils/prompts/translate"
 import type { SerializableProviderRef } from "@/utils/providers/provider-ref"
@@ -74,4 +75,31 @@ export async function buildWebPageHashComponents(
   }
 
   return hashComponents
+}
+
+/**
+ * Key for the in-tab memory tier (see in-memory-translation-cache). This is
+ * NOT the background's storage key — the background owns that one and
+ * recomputes it from the wire's semantic fields. The memory tier only needs
+ * enough identity to answer "did this tab already render this paragraph":
+ * text, language pair, format, line-break protection and the caller's extra
+ * tags. Deliberately excluded: provider identity and the prompt context.
+ * Provider swaps and a late-arriving webSummary change what the background
+ * would compute, but within one tab both read as "same paragraph, already
+ * translated" — which is exactly what this tier is for.
+ */
+export function buildInMemoryTranslationCacheKey(
+  preparedText: string,
+  langConfig: { sourceCode: LangCodeISO6393 | "auto"; targetCode: LangCodeISO6393 },
+  textFormat: TranslationTextFormat,
+  preserveLineBreaks: boolean,
+  extraHashTags: string[],
+): string {
+  return Sha256Hex(
+    preparedText,
+    `${langConfig.sourceCode}-${langConfig.targetCode}`,
+    `textFormat:${textFormat}`,
+    preserveLineBreaks ? "preserveLineBreaks:true" : "preserveLineBreaks:false",
+    ...extraHashTags,
+  )
 }

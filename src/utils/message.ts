@@ -44,16 +44,21 @@ interface ProtocolMap {
     selectionText: string
   }) => void
   // request
+  // Request identity is NOT on the wire: the background recomputes the hash
+  // from the semantic fields below (see translation-identity), so content and
+  // background can never disagree about what makes two requests "the same".
   enqueueTranslateRequest: (data: {
     text: string
     langConfig: Config["language"]
     providerRef: SerializableProviderRef
     scheduleAt: number
-    hash: string
     textFormat?: TranslationTextFormat
     // Source line breaks are semantic (newline-preserving container or typed
     // input); providers whose transport collapses "\n" must protect them.
     preserveLineBreaks?: boolean
+    enableAIContentAware?: boolean
+    extraHashTags?: string[]
+    providerCacheIdentity?: string
     webTitle?: string | null
     webDescription?: string | null
     webContent?: string | null
@@ -83,7 +88,9 @@ interface ProtocolMap {
    */
   enqueueSubtitlesTranslation: (data: {
     text: string
-    hash: string
+    // First 1000 chars of the transcript; the background folds it into the
+    // request identity, capping the component at 1000 exactly like this.
+    subtitlesTextContent?: string
     // How long until the cue should start being translated, in ms, at
     // request time (its distance ahead of the playback position, minus the
     // translate lead). Lets the batch queue hold below-min batches until

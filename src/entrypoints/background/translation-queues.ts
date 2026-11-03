@@ -64,7 +64,12 @@ import { CancelledScopeRegistry, TranslationCancelledError } from "@/utils/reque
 import { RequestQueue } from "@/utils/request/request-queue"
 import { attachRequestErrorMeta, rateLimitRequestError } from "@/utils/request/retry-policy"
 import { toFriendlyTranslationErrorMessage } from "@/utils/subtitles/processor/friendly-error"
-import { buildTranslationBatchKey, normalizePromptContextValue } from "@/utils/translation-identity"
+import {
+  buildSubtitleHashComponents,
+  buildTranslationBatchKey,
+  buildWebPageHashComponents,
+  normalizePromptContextValue,
+} from "@/utils/translation-identity"
 import { generateTextForProviderRef } from "./background-stream"
 import { ensureInitializedConfig } from "./config"
 
@@ -707,9 +712,11 @@ export function setUpWebPageTranslationQueue(): void {
         langConfig,
         providerRef,
         scheduleAt,
-        hash,
         textFormat,
         preserveLineBreaks,
+        enableAIContentAware,
+        extraHashTags = [],
+        providerCacheIdentity,
         webTitle,
         webDescription,
         webContent,
@@ -726,9 +733,33 @@ export function setUpWebPageTranslationQueue(): void {
       assertHtmlAttributeMarkerIntegrity(text, text)
     }
 
+    // The background owns the request identity: it is recomputed here from the
+    // semantic fields on the wire, so the content side can never drift from
+    // the cache keys already persisted in storage — a new input that changes
+    // what a translation means must be added HERE (this handler and the
+    // builder below), not shipped as a pre-computed hash.
+    const context: WebTranslationPromptContext = {
+      webTitle: normalizePromptContextValue(webTitle),
+      webDescription: normalizePromptContextValue(webDescription),
+      webContent: normalizePromptContextValue(webContent),
+      webSummary: normalizePromptContextValue(webSummary),
+    }
+    const hashComponents = await buildWebPageHashComponents(
+      text,
+      providerRef,
+      { sourceCode: langConfig.sourceCode, targetCode: langConfig.targetCode },
+      enableAIContentAware ?? false,
+      textFormat ?? "plain",
+      preserveLineBreaks ?? false,
+      context,
+      providerCacheIdentity,
+    )
+    hashComponents.push(...extraHashTags)
+    const hash = Sha256Hex(...hashComponents)
+
     // Check cache first — unless the user asked for a fresh translation. The
     // existing entry is left untouched unless the fresh request succeeds below.
-    if (hash && !forceRetranslation) {
+    if (!forceRetranslation) {
       const cachedTranslation = await getValidatedCachedTranslation(
         hash,
         text,
@@ -746,12 +777,6 @@ export function setUpWebPageTranslationQueue(): void {
     }
 
     let result: string
-    const context: WebTranslationPromptContext = {
-      webTitle: normalizePromptContextValue(webTitle),
-      webDescription: normalizePromptContextValue(webDescription),
-      webContent: normalizePromptContextValue(webContent),
-      webSummary: normalizePromptContextValue(webSummary),
-    }
 
     if (shouldUseBatchQueue(providerRef)) {
       const data = {
@@ -786,7 +811,7 @@ export function setUpWebPageTranslationQueue(): void {
     }
 
     // Cache the translation result if successful
-    if (result && hash) {
+    if (result) {
       await putCachedValue(db.translationCache, { key: hash, translation: result })
     }
 
@@ -922,20 +947,23 @@ export function setUpSubtitlesTranslationQueue(): void {
   onMessage("enqueueSubtitlesTranslation", async (message) => {
     const { requestQueue, batchQueue } = await queuesPromise
     const {
-      data: { text, langConfig, hash, scheduleAt, startsInMs, webTitle, webDescription, summary },
+      data: {
+        text,
+        langConfig,
+        scheduleAt,
+        startsInMs,
+        webTitle,
+        webDescription,
+        summary,
+        subtitlesTextContent,
+      },
     } = message
 
-    const context: SubtitlePromptContext = {
-      webTitle: normalizePromptContextValue(webTitle),
-      webDescription: normalizePromptContextValue(webDescription),
-      videoSummary: normalizePromptContextValue(summary),
-    }
-
-    const cached = await getCachedValue(db.translationCache, hash, (record) => record.translation)
-    if (cached) {
-      return { translation: cached }
-    }
-
+    // Config is loaded BEFORE the cache lookup: the request identity is
+    // recomputed here (not on the wire) and the LLM prompt it folds in
+    // depends on the config, so nothing downstream can run without it. A
+    // config-less environment now fails here instead of after a cache miss —
+    // equivalent in outcome, since such a request could never be served.
     const config = await getCachedConfig()
     if (!config) {
       throw new Error("Config unavailable for subtitles translation")
@@ -943,8 +971,31 @@ export function setUpSubtitlesTranslationQueue(): void {
     // Batch routing is decided by what the CONFIG can serve, not by a
     // per-message provider: LLM providers take the batch queue (provider picked
     // per batch at flush time), non-LLM services cannot batch and go one cue
-    // per request, rotating per cue.
+    // per request, rotating per cue. This is also the LLM-ness of the request
+    // identity below — the same predicate the content side used when the hash
+    // still lived on the wire.
     const useBatchQueue = hasUsableLLMFeatureProvider(config, "videoSubtitles")
+    const enableAIContentAware = config.pageTranslation.enableAIContentAware
+
+    const context: SubtitlePromptContext = {
+      webTitle: normalizePromptContextValue(webTitle),
+      webDescription: normalizePromptContextValue(webDescription),
+      videoSummary: normalizePromptContextValue(summary),
+    }
+    const hashComponents = await buildSubtitleHashComponents(
+      text,
+      useBatchQueue,
+      { sourceCode: langConfig.sourceCode, targetCode: langConfig.targetCode },
+      enableAIContentAware,
+      context,
+      subtitlesTextContent ?? "",
+    )
+    const hash = Sha256Hex(...hashComponents)
+
+    const cached = await getCachedValue(db.translationCache, hash, (record) => record.translation)
+    if (cached) {
+      return { translation: cached }
+    }
 
     // Anchor the urgency deadline at receive time, pulled ahead by the
     // translate lead, so the batch's hold window reflects how long the cue

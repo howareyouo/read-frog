@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import { Sha256Hex } from "@/utils/hash"
 import { prepareTranslationText } from "@/utils/host/translate/text-preparation"
 import type { SerializableProviderRef } from "@/utils/providers/provider-ref"
-import { buildWebPageHashComponents } from "./webpage"
+import { buildInMemoryTranslationCacheKey, buildWebPageHashComponents } from "./webpage"
 
 // getTranslatePrompt falls back to DEFAULT_CONFIG when the cache is empty, so
 // a null config keeps the LLM path deterministic without pinning a config fixture.
@@ -198,5 +198,30 @@ describe("buildWebPageHashComponents", () => {
     // Characters past the cap never reach the hash, so both contexts agree.
     expect(first).toEqual(second)
     expect(first.find((c) => c.startsWith("webContent:"))).toHaveLength("webContent:".length + 1000)
+  })
+})
+
+describe("buildInMemoryTranslationCacheKey", () => {
+  it("keys on text, language pair, format and line-break protection", () => {
+    const base = buildInMemoryTranslationCacheKey("Hello", langConfig, "plain", false, [])
+
+    expect(base).toBe(buildInMemoryTranslationCacheKey("Hello", langConfig, "plain", false, []))
+    expect(base).not.toBe(buildInMemoryTranslationCacheKey("World", langConfig, "plain", false, []))
+    expect(base).not.toBe(
+      buildInMemoryTranslationCacheKey(
+        "Hello",
+        { sourceCode: "eng", targetCode: "cmn" },
+        "plain",
+        false,
+        [],
+      ),
+    )
+    expect(base).not.toBe(buildInMemoryTranslationCacheKey("Hello", langConfig, "html", false, []))
+    expect(base).not.toBe(buildInMemoryTranslationCacheKey("Hello", langConfig, "plain", true, []))
+    expect(base).not.toBe(
+      buildInMemoryTranslationCacheKey("Hello", langConfig, "plain", false, [
+        "pageTitleTranslation",
+      ]),
+    )
   })
 })

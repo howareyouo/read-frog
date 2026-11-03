@@ -1,8 +1,11 @@
 /**
  * In-tab memory tier in front of the background IndexedDB translation cache,
- * keyed by the same request hash (so the two tiers can never disagree about
- * identity: provider, languages, prompts and text format are all inside the
- * key).
+ * keyed by a lightweight in-tab key (buildInMemoryTranslationCacheKey). The
+ * background's storage key — recomputed there from the wire's semantic
+ * fields — is deliberately heavier (provider identity, prompt context); this
+ * tier only answers "did this tab already render this paragraph", so a
+ * provider swap or a late-arriving webSummary still reads as a hit here
+ * while missing in the background tier as it should.
  *
  * Why it exists: virtualized pages (X timelines and articles, and any React
  * list that unmounts off-screen rows) destroy paragraph nodes on scroll and
@@ -17,7 +20,8 @@
  *
  * Lifetime is the page itself (module scope, one copy per frame). Entries are
  * exactly the strings this tab already rendered, so there is no staleness a
- * user could observe; config changes rotate the hash and miss naturally.
+ * user could observe; text/language/format/line-break changes rotate the key
+ * and miss naturally.
  */
 
 /**
@@ -54,4 +58,9 @@ export function storeInMemoryTranslation(hash: string, translation: string): voi
       cache.delete(oldest)
     }
   }
+}
+
+/** Drops every entry. The map is module state, so tests need to reset it. */
+export function clearInMemoryTranslationCache(): void {
+  cache.clear()
 }

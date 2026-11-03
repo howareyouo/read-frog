@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Config } from "@/types/config/config"
 import { DEFAULT_CONFIG } from "@/utils/constants/config"
+import { clearInMemoryTranslationCache } from "@/utils/host/translate/in-memory-translation-cache"
 
 const enqueueCalls: { text: string; hash?: string }[] = []
 
@@ -97,6 +98,10 @@ describe("PageTranslationManager toggle 原文/译文 cache behavior", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     enqueueCalls.length = 0
+    // The in-tab memory tier is module state and survives across tests; a
+    // lighter key (no provider identity) no longer accidentally separates the
+    // tests' requests, so reset it explicitly.
+    clearInMemoryTranslationCache()
     document.body.innerHTML = ""
     testConfig = microsoftConfig
     mockGetCachedConfig.mockImplementation(async () => testConfig)

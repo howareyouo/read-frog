@@ -7,13 +7,12 @@ import { i18n } from "@/utils/i18n"
 import { sendMessage } from "@/utils/message"
 import {
   hasUsableFeatureProvider,
-  hasUsableLLMFeatureProvider,
   resolveRotatingProviderRefForFeature,
 } from "@/utils/providers/feature-provider-resolver"
 import type { SerializableProviderRef } from "@/utils/providers/provider-ref"
 import { canProviderRefGenerateText, serializeProviderRef } from "@/utils/providers/provider-ref"
 import { resolveProviderRefForCapability } from "@/utils/providers/provider-registry"
-import { buildSubtitleHash, normalizePromptContextValue } from "@/utils/translation-identity"
+import { normalizePromptContextValue } from "@/utils/translation-identity"
 import type { SubtitlesFragment } from "../types"
 
 export interface SubtitlesVideoContext {
@@ -138,20 +137,9 @@ export async function translateSubtitles(
   // batch at flush time — resolving a provider here (per window) put each
   // window's cues on a different provider, and the batch key followed the
   // provider, so steady-state windows of 1-2 cues never composed into batches.
-  const useLLMHash = hasUsableLLMFeatureProvider(config, "videoSubtitles")
-
-  const hashes = await Promise.all(
-    fragments.map((fragment) =>
-      buildSubtitleHash(
-        fragment.text,
-        useLLMHash,
-        { sourceCode: langConfig.sourceCode, targetCode: langConfig.targetCode },
-        enableAIContentAware,
-        subtitlePromptContext,
-        videoContext.subtitlesTextContent,
-      ),
-    ),
-  )
+  // Request identity is likewise the background's business: it recomputes the
+  // hash from the semantic fields on each message, so the content side never
+  // keys anything.
 
   // One message PER CUE, not per window. A look-ahead window spans minutes,
   // and the background holds below-min batches until their earliest cue nears
@@ -174,7 +162,10 @@ export async function translateSubtitles(
     fragments.map(async (fragment, index) => {
       const value = await sendMessage("enqueueSubtitlesTranslation", {
         text: fragment.text,
-        hash: hashes[index]!,
+        // First 1000 chars only: the background caps its identity component
+        // at 1000, so the prefix preserves the exact key while keeping
+        // oversized transcripts off the wire.
+        subtitlesTextContent: videoContext.subtitlesTextContent.slice(0, 1000),
         // With a playback position the background can hold below-min
         // batches until their earliest cue nears playback; without one
         // (full-video download) the queue falls back to batchDelay. The

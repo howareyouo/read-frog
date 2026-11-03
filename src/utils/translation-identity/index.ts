@@ -20,4 +20,7 @@ export {
   buildSubtitleHashComponents,
   buildSubtitlesSummaryContextHash,
 } from "./subtitles"
-export { buildWebPageHashComponents } from "./webpage"
+export {
+  buildInMemoryTranslationCacheKey,
+  buildWebPageHashComponents,
+} from "./webpage"
