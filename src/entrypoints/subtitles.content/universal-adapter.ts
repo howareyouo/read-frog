@@ -18,7 +18,6 @@ import type { SubtitlesFetcher } from "@/utils/subtitles/fetchers/types"
 import { optimizeSubtitles } from "@/utils/subtitles/processor/optimizer"
 import type { SubtitlesVideoContext } from "@/utils/subtitles/processor/translator"
 import {
-  buildSubtitlesSummaryContextHash,
   fetchSubtitlesSummary,
   resolveSegmentationProviderRef,
   resolveSubtitlesProviderRef,
@@ -27,6 +26,7 @@ import { downloadSubtitlesAsSrt } from "@/utils/subtitles/srt"
 import { showSubtitlesErrorToast } from "@/utils/subtitles/toast"
 import type { SubtitlesFragment } from "@/utils/subtitles/types"
 import { replaceFragmentWindow } from "@/utils/subtitles/utils"
+import { buildSubtitlesSummaryContextHash } from "@/utils/translation-identity"
 import {
   adPlayingAtom,
   currentTimeMsAtom,

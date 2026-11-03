@@ -31,7 +31,6 @@ import {
   hasHtmlAttributeMarkerProtocol,
   isHtmlAttributeMarkerIntegrityError,
 } from "@/utils/host/translate/html-attribute-markers"
-import { normalizePromptContextValue } from "@/utils/host/translate/translate-text"
 import { logger } from "@/utils/logger"
 import { onMessage } from "@/utils/message"
 import { getSubtitlesTranslatePrompt } from "@/utils/prompts/subtitles"
@@ -65,6 +64,7 @@ import { CancelledScopeRegistry, TranslationCancelledError } from "@/utils/reque
 import { RequestQueue } from "@/utils/request/request-queue"
 import { attachRequestErrorMeta, rateLimitRequestError } from "@/utils/request/retry-policy"
 import { toFriendlyTranslationErrorMessage } from "@/utils/subtitles/processor/friendly-error"
+import { buildTranslationBatchKey, normalizePromptContextValue } from "@/utils/translation-identity"
 import { generateTextForProviderRef } from "./background-stream"
 import { ensureInitializedConfig } from "./config"
 
@@ -366,30 +366,6 @@ export interface TranslateBatchData<TContext = unknown> {
   // start). Only subtitles set it; a below-min batch holds until its earliest
   // deadline nears instead of force-flushing at batchDelay.
   dueAt?: number
-}
-
-/**
- * The bucket an item composes in: the language pair plus the prompt context,
- * i.e. everything that makes two requests meaningfully the same request.
- *
- * The provider is deliberately NOT part of it. Page translation rotates across
- * the feature's providers paragraph by paragraph
- * (`resolveRotatingPageTranslationProvider`), so a provider-scoped key splits
- * one page's paragraphs into one bucket per provider: with
- * `minItemsPerBatch` above 1 no bucket ever reaches the floor, and every
- * paragraph ships as its own request. Mixing is safe because the page hash is
- * built from the provider SET identity
- * (`getFeatureProviderSetCacheIdentity`), not from the rotating instance, so a
- * batch's result is cached under the same key whichever provider it went to;
- * the batch's first item supplies the provider (`executeBatch`).
- */
-export function buildTranslationBatchKey<TContext>(
-  data: Pick<TranslateBatchData<TContext>, "langConfig" | "context">,
-): string {
-  return Sha256Hex(
-    `${data.langConfig.sourceCode}-${data.langConfig.targetCode}`,
-    data.context ? JSON.stringify(data.context) : "",
-  )
 }
 
 /**

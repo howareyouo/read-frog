@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Config } from "@/types/config/config"
-import { buildTranslationBatchKey } from "./translation-queues"
+import { buildTranslationBatchKey } from "./batch-key"
 
 const langConfig = { sourceCode: "eng", targetCode: "cmn" } as unknown as Config["language"]
 

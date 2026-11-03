@@ -12,7 +12,6 @@ import { segmentChunkWithFallback } from "@/utils/subtitles/processor/ai-segment
 import { optimizeSubtitles } from "@/utils/subtitles/processor/optimizer"
 import type { SubtitlesVideoContext } from "@/utils/subtitles/processor/translator"
 import {
-  buildSubtitlesSummaryContextHash,
   fetchSubtitlesSummary,
   resolveSegmentationProviderRef,
   resolveSubtitlesProviderRef,
@@ -20,6 +19,7 @@ import {
 } from "@/utils/subtitles/processor/translator"
 import { downloadSubtitlesAsSrt } from "@/utils/subtitles/srt"
 import type { SubtitlesFragment } from "@/utils/subtitles/types"
+import { buildSubtitlesSummaryContextHash } from "@/utils/translation-identity"
 import {
   subtitlesStore,
   TranslatedDownloadPhase,
