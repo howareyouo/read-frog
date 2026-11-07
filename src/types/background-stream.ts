@@ -82,11 +82,6 @@ export interface StreamPortStartMessage<TSerializablePayload> {
   payload: TSerializablePayload
 }
 
-export interface StreamPortPingMessage {
-  type: "ping"
-  requestId: string
-}
-
 export type StreamPortRequestMessage<TSerializablePayload> =
   | StreamPortStartMessage<TSerializablePayload>
   | { type: "ping"; requestId: string }

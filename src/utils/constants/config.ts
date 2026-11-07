@@ -1,6 +1,5 @@
 import type { Config } from "@/types/config/config"
 import type { SelectionToolbarCustomAction } from "@/types/config/selection-toolbar"
-import type { PageTranslateRange } from "@/types/config/translate"
 import { BUILT_IN_DICTIONARY_ACTION_ID } from "./custom-action"
 import { CUSTOM_ACTION_TEMPLATES } from "./custom-action-templates"
 import {
@@ -220,9 +219,4 @@ export function buildFreshDefaultConfig(): Config {
     ...DEFAULT_CONFIG,
     providersConfig: buildDefaultProviderConfigList(),
   }
-}
-
-export const PAGE_TRANSLATE_RANGE_ITEMS: Record<PageTranslateRange, { label: string }> = {
-  main: { label: "Main" },
-  all: { label: "All" },
 }

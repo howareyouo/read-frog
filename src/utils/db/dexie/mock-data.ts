@@ -26,11 +26,3 @@ export async function generateMockBatchRequestRecords(
   await db.batchRequestRecord.bulkAdd(records)
   logger.info(`✅ Generated ${count} mock batch request records`)
 }
-
-/**
- * Clear all batch request records from the database
- */
-export async function clearMockData() {
-  await db.batchRequestRecord.clear()
-  logger.info("🗑️  Cleared all batch request records")
-}

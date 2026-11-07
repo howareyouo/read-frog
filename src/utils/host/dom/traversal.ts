@@ -205,10 +205,13 @@ function* walkNode(
   const naturalBlockNode = forceBlock || isShallowBlockHTMLElement(element, computedStyle, config)
   const naturalInlineNode =
     !naturalBlockNode && isShallowInlineHTMLElement(element, computedStyle, config)
-  setNaturalTransNodeKind(
-    element,
-    naturalBlockNode ? "block" : naturalInlineNode ? "inline" : "none",
-  )
+  if (naturalBlockNode) {
+    setNaturalTransNodeKind(element, "block")
+  } else if (naturalInlineNode) {
+    setNaturalTransNodeKind(element, "inline")
+  } else {
+    setNaturalTransNodeKind(element, "none")
+  }
 
   const siteRuleForceBlockNode = isSiteRuleForceBlockNodeElement(element, config)
   const siteRuleForceInlineNode =

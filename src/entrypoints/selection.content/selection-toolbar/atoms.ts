@@ -1,7 +1,6 @@
 import { dequal } from "dequal"
 import { atom } from "jotai"
 import { selectAtom } from "jotai/utils"
-import { atomFamily } from "jotai-family"
 import type { Config } from "@/types/config/config"
 import type { SelectionToolbarCustomAction } from "@/types/config/selection-toolbar"
 import { configAtom } from "@/utils/atoms/config"
@@ -69,8 +68,6 @@ export const contextAtom = atom(
 )
 export const isSelectionToolbarVisibleAtom = atom<boolean>(false)
 
-export const selectionContentAtom = atom((get) => get(selectionAtom)?.text ?? null)
-
 export const setSelectionStateAtom = atom(
   null,
   (
@@ -129,7 +126,7 @@ function createSelectionToolbarTranslateRequestSliceAtom() {
   )
 }
 
-function createSelectionToolbarCustomActionRequestSliceAtom(actionId: string) {
+function _createSelectionToolbarCustomActionRequestSliceAtom(actionId: string) {
   return selectAtom(
     configAtom,
     (config): SelectionToolbarCustomActionRequestSlice => {
@@ -150,7 +147,3 @@ function createSelectionToolbarCustomActionRequestSliceAtom(actionId: string) {
 
 export const selectionToolbarTranslateRequestAtom =
   createSelectionToolbarTranslateRequestSliceAtom()
-
-export const selectionToolbarCustomActionRequestAtomFamily = atomFamily((actionId: string) =>
-  createSelectionToolbarCustomActionRequestSliceAtom(actionId),
-)

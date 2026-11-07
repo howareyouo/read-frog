@@ -70,8 +70,3 @@ export async function resolveContentScriptAssetBlob(resourceUrl: string) {
   pendingAssetBlobCache.set(resourceUrl, assetBlobPromise)
   return assetBlobPromise
 }
-
-export function clearResolvedContentScriptAssetBlobs() {
-  resolvedAssetBlobCache.clear()
-  pendingAssetBlobCache.clear()
-}

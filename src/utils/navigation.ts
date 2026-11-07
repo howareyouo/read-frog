@@ -1,5 +1,4 @@
 import { browser } from "#imports"
-import type { APIProviderTypes } from "@/types/config/provider"
 
 export interface OpenOptionsPageOptions {
   route?: `/${string}`
@@ -57,17 +56,6 @@ export function buildProviderConfigRoute(
 }
 
 /** The same destination addressed by provider type rather than by id. */
-export function buildProviderTypeConfigRoute(
-  providerType: APIProviderTypes,
-  options?: ProviderConfigRouteOptions,
-): `/${string}` {
-  const params = new URLSearchParams({
-    [SECTION_QUERY_PARAM]: PROVIDER_CONFIG_SECTION_ID,
-    [PROVIDER_TYPE_QUERY_PARAM]: providerType,
-  })
-  return buildProviderConfigRouteFrom(params, options)
-}
-
 export function getRequestedProviderId(search: string): string | null {
   const providerId = new URLSearchParams(search).get(PROVIDER_QUERY_PARAM)?.trim()
   return providerId ? providerId : null

@@ -3,19 +3,10 @@ import type { LanguageDetectionMode } from "@/types/config/language-detection"
 import type {
   APIProviderConfig,
   LLMProviderConfig,
-  NonAPIProviderConfig,
   ProviderConfig,
   ProvidersConfig,
-  PureAPIProviderConfig,
-  TranslateProviderConfig,
 } from "@/types/config/provider"
-import {
-  isAPIProviderConfig,
-  isLLMProviderConfig,
-  isNonAPIProviderConfig,
-  isPureAPIProviderConfig,
-  isTranslateProviderConfig,
-} from "@/types/config/provider"
+import { isAPIProviderConfig, isLLMProviderConfig } from "@/types/config/provider"
 import type { FeatureKey } from "@/utils/constants/feature-providers"
 import { FEATURE_KEYS, FEATURE_PROVIDER_DEFS } from "@/utils/constants/feature-providers"
 import { getSelectionToolbarActions, patchSelectionToolbarAction } from "@/utils/custom-actions"
@@ -41,59 +32,6 @@ export function getLLMProvidersConfig(providersConfig: ProvidersConfig): LLMProv
 
 export function getAPIProvidersConfig(providersConfig: ProvidersConfig): APIProviderConfig[] {
   return providersConfig.filter(isAPIProviderConfig)
-}
-
-export function getPureAPIProvidersConfig(
-  providersConfig: ProvidersConfig,
-): PureAPIProviderConfig[] {
-  return providersConfig.filter(isPureAPIProviderConfig)
-}
-
-export function getNonAPIProvidersConfig(providersConfig: ProvidersConfig): NonAPIProviderConfig[] {
-  return providersConfig.filter(isNonAPIProviderConfig)
-}
-
-export function getTranslateProvidersConfig(
-  providersConfig: ProvidersConfig,
-): TranslateProviderConfig[] {
-  return providersConfig.filter(isTranslateProviderConfig)
-}
-
-export function filterEnabledProvidersConfig(providersConfig: ProvidersConfig): ProvidersConfig {
-  return providersConfig.filter((p) => p.enabled)
-}
-
-export function getEnabledLLMProvidersConfig(
-  providersConfig: ProvidersConfig,
-): LLMProviderConfig[] {
-  return filterEnabledProvidersConfig(providersConfig).filter(isLLMProviderConfig)
-}
-
-export function getProviderKeyByName(
-  providersConfig: ProvidersConfig,
-  providerId: string,
-): string | undefined {
-  const provider = getProviderConfigById(providersConfig, providerId)
-  return provider?.provider
-}
-
-export function getProviderModelConfig(config: Config, providerId: string) {
-  const providerConfig = getProviderConfigById(config.providersConfig, providerId)
-  if (providerConfig && isLLMProviderConfig(providerConfig)) {
-    return providerConfig.model
-  }
-  return undefined
-}
-
-export function getProviderApiKey(
-  providersConfig: ProvidersConfig,
-  providerId: string,
-): string | undefined {
-  const providerConfig = getProviderConfigById(providersConfig, providerId)
-  if (providerConfig && isAPIProviderConfig(providerConfig)) {
-    return providerConfig.apiKey
-  }
-  return undefined
 }
 
 export function resolveLanguageDetectionConfigForModeChange(

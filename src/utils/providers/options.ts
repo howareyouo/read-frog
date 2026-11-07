@@ -92,22 +92,6 @@ function getProviderOptionsKey(provider: string): string {
     ? provider.replace(/[_-]([a-z])/g, (_, char: string) => char.toUpperCase())
     : provider
 }
-
-/**
- * Wrap a recommendation for the AI SDK request shape.
- */
-export function getProviderOptions(
-  model: string,
-  provider: string,
-): Record<string, Record<string, JSONValue>> {
-  const options = getRecommendedProviderOptions(model)
-  if (!options) {
-    return {}
-  }
-
-  return { [getProviderOptionsKey(provider)]: options }
-}
-
 /**
  * Get provider options for AI SDK calls.
  * - If the user has saved provider options (including `{}`), use them as-is.

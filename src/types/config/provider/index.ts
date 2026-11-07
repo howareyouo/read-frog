@@ -1,24 +1,18 @@
 import {
   isAPIProvider,
-  isDedicatedLLMProvider,
   isLLMProvider,
-  isNonAPIProvider,
   isOpenAICompatibleLLMProvider,
   isProtocolCompatibleLLMProvider,
-  isPureAPIProvider,
   isPureTranslateProvider,
   isTranslateProvider,
   supportsTopLevelReasoning,
 } from "./constants"
 import type {
   APIProviderConfig,
-  DedicatedLLMProviderConfig,
   LLMProviderConfig,
-  NonAPIProviderConfig,
   OpenAICompatibleLLMProviderConfig,
   ProtocolCompatibleLLMProviderConfig,
   ProviderConfig,
-  PureAPIProviderConfig,
   TopLevelReasoningProviderConfig,
   TranslateProviderConfig,
 } from "./schemas"
@@ -55,22 +49,8 @@ export function isProtocolCompatibleLLMProviderConfig(
   return isProtocolCompatibleLLMProvider(config.provider)
 }
 
-export function isDedicatedLLMProviderConfig(
-  config: ProviderConfig,
-): config is DedicatedLLMProviderConfig {
-  return isDedicatedLLMProvider(config.provider)
-}
-
 export function isAPIProviderConfig(config: ProviderConfig): config is APIProviderConfig {
   return isAPIProvider(config.provider)
-}
-
-export function isPureAPIProviderConfig(config: ProviderConfig): config is PureAPIProviderConfig {
-  return isPureAPIProvider(config.provider)
-}
-
-export function isNonAPIProviderConfig(config: ProviderConfig): config is NonAPIProviderConfig {
-  return isNonAPIProvider(config.provider)
 }
 
 export function isPureTranslateProviderConfig(config: ProviderConfig): boolean {

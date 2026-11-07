@@ -16,13 +16,6 @@ export async function getIsInPatterns(translateConfig: TranslateConfig) {
     matchDomainPattern(activeTabUrl, pattern),
   )
 }
-
-// Async atom to initialize the checked state
-export const initIsCurrentSiteInPatternsAtom = atom(null, async (get, set) => {
-  const translateConfig = get(configFieldsAtomMap.pageTranslation)
-  set(isCurrentSiteInPatternsAtom, await getIsInPatterns(translateConfig))
-})
-
 // Atom to toggle current site in auto-translate patterns
 export const toggleCurrentSiteAtom = atom(null, async (get, set, checked: boolean) => {
   const translateConfig = get(configFieldsAtomMap.pageTranslation)

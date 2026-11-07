@@ -2,7 +2,7 @@ import { atom } from "jotai"
 import { atomFamily } from "jotai-family"
 import type { PartialDeep } from "type-fest"
 import type { LLMProviderConfig, ProviderConfig } from "@/types/config/provider"
-import { llmProviderConfigItemSchema, providerConfigItemSchema } from "@/types/config/provider"
+import { llmProviderConfigItemSchema } from "@/types/config/provider"
 import { deepmerge } from "@/utils/merge"
 import { resolveProviderRefForCapability } from "@/utils/providers/provider-registry"
 import { getProviderConfigById } from "../config/helpers"
@@ -44,11 +44,4 @@ export function updateLLMProviderConfig(
   updates: PartialDeep<LLMProviderConfig>,
 ): LLMProviderConfig {
   return llmProviderConfigItemSchema.parse(deepmerge(config, updates))
-}
-
-export function updateProviderConfig(
-  config: ProviderConfig,
-  updates: PartialDeep<ProviderConfig>,
-): ProviderConfig {
-  return providerConfigItemSchema.parse(deepmerge(config, updates))
 }

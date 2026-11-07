@@ -96,19 +96,17 @@ export async function getOrGenerateSummary(args: {
   }
 
   const cacheKey = Sha256Hex(...cacheKeyParts, getProviderCacheIdentity(providerRef))
+  const readCachedSummary = () =>
+    getCachedValue(db.articleSummaryCache, cacheKey, (record) => record.summary)
 
-  const cached = await getCachedValue(db.articleSummaryCache, cacheKey, (record) => record.summary)
+  const cached = await readCachedSummary()
   if (cached) {
     logger.info("Using cached summary")
     return cached
   }
 
   const thunk = async (signal?: AbortSignal) => {
-    const cachedAgain = await getCachedValue(
-      db.articleSummaryCache,
-      cacheKey,
-      (record) => record.summary,
-    )
+    const cachedAgain = await readCachedSummary()
     if (cachedAgain) {
       return cachedAgain
     }

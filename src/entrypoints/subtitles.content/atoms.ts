@@ -88,8 +88,9 @@ export const subtitlesDisplayAtom = atom((get) => {
   const { style } = get(configFieldsAtomMap.videoSubtitles)
 
   // translationOnly must never fall back to source-only original for "content".
-  const contentSubtitle =
-    style.displayMode === "translationOnly" ? (subtitle?.translation ? subtitle : null) : subtitle
+  const isTranslationOnlyMissingTranslation =
+    style.displayMode === "translationOnly" && !subtitle?.translation
+  const contentSubtitle = isTranslationOnlyMissingTranslation ? null : subtitle
 
   return {
     subtitle: contentSubtitle,

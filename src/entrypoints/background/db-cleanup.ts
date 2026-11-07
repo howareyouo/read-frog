@@ -183,10 +183,6 @@ export async function cleanupAllTranslationCache() {
   await runCleanupAll(translationCacheCleanupJob)
 }
 
-export async function cleanupAllRequestRecords() {
-  await runCleanupAll(requestRecordCleanupJob)
-}
-
 export async function cleanupAllSummaryCache() {
   await runCleanupAll(summaryCacheCleanupJob)
 }

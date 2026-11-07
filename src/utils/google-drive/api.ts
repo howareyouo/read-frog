@@ -19,8 +19,6 @@ const googleDriveFileListResponseSchema = z.object({
 })
 
 export type GoogleDriveFile = z.infer<typeof googleDriveFileSchema>
-export type GoogleDriveFileListResponse = z.infer<typeof googleDriveFileListResponseSchema>
-
 /**
  * Search for file in Google Drive appDataFolder
  */
@@ -143,31 +141,6 @@ export async function uploadFile(
     return result.data
   } catch (error) {
     logger.error("Failed to upload file", error)
-    throw error
-  }
-}
-
-export async function deleteFile(fileId: string): Promise<void> {
-  try {
-    const accessToken = await getValidAccessToken()
-
-    const url = `${GOOGLE_DRIVE_API_BASE}/files/${fileId}`
-
-    const response = await fetch(url, {
-      method: "DELETE",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    })
-
-    if (!response.ok) {
-      if (response.status === 401) {
-        await clearAccessToken()
-      }
-      throw new Error(`Failed to delete file: ${response.statusText}`)
-    }
-  } catch (error) {
-    logger.error("Failed to delete file", error)
     throw error
   }
 }

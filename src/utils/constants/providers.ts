@@ -18,15 +18,13 @@ import {
   DEDICATED_LLM_PROVIDER_TYPES,
   isAPIProviderConfig,
   isCustomModelOnlyProvider,
-  NON_API_TRANSLATE_PROVIDERS,
   NON_API_TRANSLATE_PROVIDERS_MAP,
   PROTOCOL_COMPATIBLE_LLM_PROVIDER_TYPES,
   PURE_API_PROVIDER_TYPES,
-  PURE_TRANSLATE_PROVIDERS,
   TRANSLATE_PROVIDER_TYPES,
 } from "@/types/config/provider"
 import type { Theme } from "@/types/config/theme"
-import { omit, pick } from "@/types/utils"
+import { pick } from "@/types/utils"
 import { i18n } from "@/utils/i18n"
 import { getLobeIconsCDNUrlFn } from "../logo"
 
@@ -160,16 +158,7 @@ export function buildDefaultProviderConfigList(): ProvidersConfig {
   })
 }
 
-export const NON_API_TRANSLATE_PROVIDER_ITEMS = pick(PROVIDER_ITEMS, NON_API_TRANSLATE_PROVIDERS)
-
 export const TRANSLATE_PROVIDER_ITEMS = pick(PROVIDER_ITEMS, TRANSLATE_PROVIDER_TYPES)
-
-export const PURE_TRANSLATE_PROVIDER_ITEMS = pick(
-  TRANSLATE_PROVIDER_ITEMS,
-  PURE_TRANSLATE_PROVIDERS,
-)
-
-export const LLM_PROVIDER_ITEMS = omit(TRANSLATE_PROVIDER_ITEMS, PURE_TRANSLATE_PROVIDERS)
 
 export const API_PROVIDER_ITEMS = pick(PROVIDER_ITEMS, API_PROVIDER_TYPES)
 

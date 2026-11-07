@@ -71,15 +71,6 @@ export function getFeatureDescriptionI18nKey(featureKey: FeatureKey): FeatureDes
   return `options.apiProviders.featureProviders.descriptions.${FEATURE_KEY_I18N_MAP[featureKey]}`
 }
 
-export function resolveProviderConfig(config: Config, featureKey: FeatureKey) {
-  const providerConfig = resolveProviderConfigOrNull(config, featureKey)
-  if (!providerConfig) {
-    const providerId = getPrimaryFeatureProvider(config, featureKey)
-    throw new Error(`No provider config for id "${providerId}" (feature "${featureKey}")`)
-  }
-  return providerConfig
-}
-
 export function resolveProviderConfigOrNull(
   config: Config,
   featureKey: FeatureKey,

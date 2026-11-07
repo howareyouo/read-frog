@@ -83,5 +83,3 @@ export const siteRulesConfigSchema = z
     disabledBuiltInRules: z.array(z.string()),
   })
   .default({ userRules: [], disabledBuiltInRules: [] })
-
-export type SiteRulesConfig = z.infer<typeof siteRulesConfigSchema>

@@ -54,6 +54,23 @@ interface ModelFetcherProps {
   disabled?: boolean
 }
 
+/** Hands out `items` to at most `limit` workers; each worker waits for its item to finish. */
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  run: (item: T) => Promise<void>,
+) {
+  const queue = [...items]
+  const worker = async () => {
+    let item = queue.shift()
+    while (item !== undefined) {
+      await run(item)
+      item = queue.shift()
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+}
+
 /**
  * Fetches the provider's model list and renders it inline: each row is
  * multi-selectable and can be connectivity-tested individually.
@@ -199,30 +216,23 @@ export function ModelFetcher({
     const list = visibleModels
     setTestProgress({ done: 0, total: list.length })
     setBatchResults(Object.fromEntries(list.map((modelId) => [modelId, "pending" as const])))
-    let cursor = 0
-    const worker = async () => {
-      while (cursor < list.length) {
-        const modelId = list[cursor++]!
-        try {
-          await probeProviderConnection({
-            ...providerConfig,
-            apiKey: activeKey,
-            model: { ...providerConfig.model, model: modelId },
-          } as unknown as LLMProviderConfig)
-          setBatchResults((results) => ({ ...results, [modelId]: "success" }))
-          onToggleFavorite(modelId, true)
-        } catch {
-          // Unreachable model: leave it unchecked and keep the batch going.
-          setBatchResults((results) => ({ ...results, [modelId]: "error" }))
-        }
-        setTestProgress((progress) =>
-          progress ? { ...progress, done: progress.done + 1 } : progress,
-        )
+    await runWithConcurrency(list, TEST_AND_SELECT_CONCURRENCY, async (modelId) => {
+      try {
+        await probeProviderConnection({
+          ...providerConfig,
+          apiKey: activeKey,
+          model: { ...providerConfig.model, model: modelId },
+        } as unknown as LLMProviderConfig)
+        setBatchResults((results) => ({ ...results, [modelId]: "success" }))
+        onToggleFavorite(modelId, true)
+      } catch {
+        // Unreachable model: leave it unchecked and keep the batch going.
+        setBatchResults((results) => ({ ...results, [modelId]: "error" }))
       }
-    }
-    await Promise.all(
-      Array.from({ length: Math.min(TEST_AND_SELECT_CONCURRENCY, list.length) }, worker),
-    )
+      setTestProgress((progress) =>
+        progress ? { ...progress, done: progress.done + 1 } : progress,
+      )
+    })
     setTestProgress(null)
     // Rows keep their check / cross until the next batch or re-fetch, so the
     // user can scan the results at leisure.

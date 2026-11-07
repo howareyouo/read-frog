@@ -28,10 +28,6 @@ function getHotkeyPlatform() {
   return os === "MacOS" ? "mac" : os === "Windows" ? "windows" : "linux"
 }
 
-export function formatHotkey(hotkey: string): string {
-  return formatPageTranslationShortcut(hotkey, getHotkeyPlatform())
-}
-
 export function formatHotkeyParts(hotkey: string): string[] {
   const platform = getHotkeyPlatform()
   const formattedHotkey = formatPageTranslationShortcut(hotkey, platform)

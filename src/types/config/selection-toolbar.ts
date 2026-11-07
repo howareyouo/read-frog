@@ -93,5 +93,4 @@ export type SelectionToolbarCustomActionOutputField = z.infer<
 export type SelectionToolbarBuiltInActionState = z.infer<
   typeof selectionToolbarBuiltInActionStateSchema
 >
-export type SelectionToolbarBuiltInActions = z.infer<typeof selectionToolbarBuiltInActionsSchema>
 export type SelectionToolbarCustomAction = z.infer<typeof selectionToolbarCustomActionSchema>

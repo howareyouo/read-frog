@@ -21,12 +21,3 @@ export function omit<T extends object, K extends readonly (keyof T)[]>(
   }
   return res
 }
-
-/**
- * Remove entries with empty string, null, or undefined values from an object.
- */
-export function compactObject<T extends Record<string, unknown>>(obj: T): Partial<T> {
-  return Object.fromEntries(
-    Object.entries(obj).filter(([, v]) => v !== "" && v !== null && v !== undefined),
-  ) as Partial<T>
-}

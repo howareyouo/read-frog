@@ -13,6 +13,13 @@ export interface NodeTranslationTriggerOptions {
   shouldIgnoreEvent?: () => boolean
 }
 
+interface TriggerContext {
+  signal: AbortSignal
+  shouldIgnoreEvent: () => boolean
+  getCurrentConfig: () => Promise<Config | null>
+  triggerNodeTranslation: (point: Point, config: Config) => void
+}
+
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
 
@@ -46,19 +53,16 @@ function shouldTriggerOnHotkey(config: Config | null): config is Config {
 }
 
 /**
- * Registers the shared node-translation interaction state machine.
- *
- * The full host content script uses this to translate immediately while keeping
- * the hotkey and click-and-hold handling in one place.
+ * Tracks the pointer so a trigger fired without a preceding movement can still be
+ * anchored to the element under the cursor.
  */
-export function registerNodeTranslationTriggerListeners({
-  getConfig,
-  onTrigger,
-  shouldIgnoreEvent = () => false,
-}: NodeTranslationTriggerOptions): () => void {
-  const ac = new AbortController()
-  const { signal } = ac
-
+function registerPointerTracking({
+  signal,
+  shouldIgnoreEvent,
+  onPointerMove,
+}: Pick<TriggerContext, "signal" | "shouldIgnoreEvent"> & {
+  onPointerMove: (event: MouseEvent) => void
+}) {
   const mousePosition: Point = { x: 0, y: 0 }
   let hasMousePosition = false
 
@@ -96,35 +100,6 @@ export function registerNodeTranslationTriggerListeners({
   let lastMoveY = 0
   let moveThrottleTimer: ReturnType<typeof setTimeout> | null = null
 
-  // --- Click-and-hold state ---
-  let isMousePressed = false
-  let clickAndHoldTriggered = false
-  let mousePressPosition: Point | null = null
-  let clickAndHoldTimerId: ReturnType<typeof setTimeout> | null = null
-
-  const resetClickAndHoldState = () => {
-    isMousePressed = false
-    clickAndHoldTriggered = false
-    mousePressPosition = null
-  }
-
-  const clearClickAndHoldTimer = () => {
-    if (clickAndHoldTimerId) {
-      clearTimeout(clickAndHoldTimerId)
-      clickAndHoldTimerId = null
-    }
-  }
-
-  const getCurrentConfig = async (): Promise<Config | null> => {
-    const config = await getConfig()
-    if (signal.aborted) return null
-    return config
-  }
-
-  const triggerNodeTranslation = (point: Point, config: Config) => {
-    void onTrigger(point, config)
-  }
-
   document.addEventListener(
     "mousemove",
     (event) => {
@@ -138,18 +113,9 @@ export function registerNodeTranslationTriggerListeners({
         return
       }
 
-      // Click-and-hold move cancellation (always immediate, no throttle)
-      if (isMousePressed && mousePressPosition) {
-        const deltaX = event.clientX - mousePressPosition.x
-        const deltaY = event.clientY - mousePressPosition.y
-        if (Math.hypot(deltaX, deltaY) > CLICK_AND_HOLD_MOVE_TOLERANCE) {
-          isMousePressed = false
-          mousePressPosition = null
-          clearClickAndHoldTimer()
-        }
-      }
+      // Runs before the throttle so a drag can still cancel a pending hold immediately
+      onPointerMove(event)
 
-      // Throttled position update
       if (moveThrottleTimer) return
 
       moveThrottleTimer = setTimeout(() => {
@@ -174,21 +140,56 @@ export function registerNodeTranslationTriggerListeners({
   document.addEventListener("mouseover", updateMousePositionFromEvent, { signal })
   document.addEventListener("pointerover", updateMousePositionFromEvent, { signal })
 
-  let isHotkeyPressed = false
-  let isHotkeySessionPure = true
-  let timerId: ReturnType<typeof setTimeout> | null = null
-  let actionTriggered = false
-  let activeHotkeyEventKey: string | null = null
+  return {
+    resolveTriggerPoint,
+    dispose: () => {
+      if (moveThrottleTimer) {
+        clearTimeout(moveThrottleTimer)
+        moveThrottleTimer = null
+      }
+    },
+  }
+}
 
-  const resetHotkeySession = () => {
-    if (timerId) {
-      clearTimeout(timerId)
-      timerId = null
+/**
+ * Press-and-hold translation: a press shorter than the trigger delay translates on
+ * mouseup, a longer one translates while still pressed, and moving past the tolerance
+ * cancels the pending hold.
+ */
+function registerClickAndHold({
+  signal,
+  shouldIgnoreEvent,
+  getCurrentConfig,
+  triggerNodeTranslation,
+}: TriggerContext) {
+  let isMousePressed = false
+  let clickAndHoldTriggered = false
+  let mousePressPosition: Point | null = null
+  let clickAndHoldTimerId: ReturnType<typeof setTimeout> | null = null
+
+  const resetClickAndHoldState = () => {
+    isMousePressed = false
+    clickAndHoldTriggered = false
+    mousePressPosition = null
+  }
+
+  const clearClickAndHoldTimer = () => {
+    if (clickAndHoldTimerId) {
+      clearTimeout(clickAndHoldTimerId)
+      clickAndHoldTimerId = null
     }
-    isHotkeyPressed = false
-    isHotkeySessionPure = true
-    actionTriggered = false
-    activeHotkeyEventKey = null
+  }
+
+  const cancelOnPointerMove = (event: MouseEvent) => {
+    if (!isMousePressed || !mousePressPosition) return
+
+    const deltaX = event.clientX - mousePressPosition.x
+    const deltaY = event.clientY - mousePressPosition.y
+    if (Math.hypot(deltaX, deltaY) > CLICK_AND_HOLD_MOVE_TOLERANCE) {
+      isMousePressed = false
+      mousePressPosition = null
+      clearClickAndHoldTimer()
+    }
   }
 
   document.addEventListener(
@@ -243,6 +244,37 @@ export function registerNodeTranslationTriggerListeners({
     },
     { signal },
   )
+
+  return { cancelOnPointerMove, dispose: clearClickAndHoldTimer }
+}
+
+/**
+ * Hotkey translation: a tap translates on keyup, a hold translates once the trigger
+ * delay elapses, and pressing any other key in between discards the session.
+ */
+function registerHotkeySession({
+  signal,
+  shouldIgnoreEvent,
+  getCurrentConfig,
+  triggerNodeTranslation,
+  resolveTriggerPoint,
+}: TriggerContext & { resolveTriggerPoint: () => Point }) {
+  let isHotkeyPressed = false
+  let isHotkeySessionPure = true
+  let timerId: ReturnType<typeof setTimeout> | null = null
+  let actionTriggered = false
+  let activeHotkeyEventKey: string | null = null
+
+  const resetHotkeySession = () => {
+    if (timerId) {
+      clearTimeout(timerId)
+      timerId = null
+    }
+    isHotkeyPressed = false
+    isHotkeySessionPure = true
+    actionTriggered = false
+    activeHotkeyEventKey = null
+  }
 
   document.addEventListener(
     "keydown",
@@ -342,13 +374,54 @@ export function registerNodeTranslationTriggerListeners({
     { signal },
   )
 
+  return { dispose: resetHotkeySession }
+}
+
+/**
+ * Registers the shared node-translation interaction state machine.
+ *
+ * The full host content script uses this to translate immediately while keeping
+ * the hotkey and click-and-hold handling in one place.
+ */
+export function registerNodeTranslationTriggerListeners({
+  getConfig,
+  onTrigger,
+  shouldIgnoreEvent = () => false,
+}: NodeTranslationTriggerOptions): () => void {
+  const ac = new AbortController()
+  const { signal } = ac
+
+  const getCurrentConfig = async (): Promise<Config | null> => {
+    const config = await getConfig()
+    if (signal.aborted) return null
+    return config
+  }
+
+  const triggerNodeTranslation = (point: Point, config: Config) => {
+    void onTrigger(point, config)
+  }
+
+  const context: TriggerContext = {
+    signal,
+    shouldIgnoreEvent,
+    getCurrentConfig,
+    triggerNodeTranslation,
+  }
+
+  const clickAndHold = registerClickAndHold(context)
+  const pointerTracking = registerPointerTracking({
+    ...context,
+    onPointerMove: clickAndHold.cancelOnPointerMove,
+  })
+  const hotkeySession = registerHotkeySession({
+    ...context,
+    resolveTriggerPoint: pointerTracking.resolveTriggerPoint,
+  })
+
   return () => {
     ac.abort()
-    resetHotkeySession()
-    if (moveThrottleTimer) {
-      clearTimeout(moveThrottleTimer)
-      moveThrottleTimer = null
-    }
-    clearClickAndHoldTimer()
+    hotkeySession.dispose()
+    pointerTracking.dispose()
+    clickAndHold.dispose()
   }
 }

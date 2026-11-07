@@ -5,8 +5,6 @@ import {
   isDontWalkIntoAndDontTranslateAsChildElement,
   isHTMLElement,
   isShallowInlineHTMLElement,
-  isTranslatedContentNode,
-  isTranslatedWrapperNode,
 } from "./filter"
 
 /**
@@ -176,21 +174,4 @@ export function unwrapDeepestOnlyHTMLChild(element: HTMLElement, config: Config)
   }
 
   return currentElement
-}
-
-/**
- * Find the nearest translated content wrapper ancestor
- * @param node - The node should be a translated content node
- */
-export function findTranslatedContentWrapper(node: HTMLElement): HTMLElement | null {
-  if (!isTranslatedContentNode(node)) return null
-
-  let currentElement = node.parentElement
-  while (currentElement) {
-    if (isTranslatedWrapperNode(currentElement)) {
-      return currentElement
-    }
-    currentElement = currentElement.parentElement
-  }
-  return null
 }

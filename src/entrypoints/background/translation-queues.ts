@@ -1,7 +1,11 @@
 import { browser, storage } from "#imports"
 import type { Config } from "@/types/config/config"
 import { isLLMProviderConfig } from "@/types/config/provider"
-import type { BatchQueueConfig, RequestQueueConfig } from "@/types/config/translate"
+import type {
+  BatchQueueConfig,
+  RequestQueueConfig,
+  TranslationTextFormat,
+} from "@/types/config/translate"
 import { batchQueueConfigSchema } from "@/types/config/translate"
 import type { SubtitlePromptContext, WebPagePromptContext } from "@/types/content"
 import { putBatchRequestRecord } from "@/utils/batch-request-record"
@@ -39,7 +43,6 @@ import {
   getLocalProviderConfig,
   type QueuedTranslationProvider,
 } from "@/utils/providers/provider-failover"
-import type { SerializableProviderRef } from "@/utils/providers/provider-ref"
 import { canProviderRefGenerateText } from "@/utils/providers/provider-ref"
 import { parseBatchResult } from "@/utils/request/batch-parsing"
 import { BatchQueue } from "@/utils/request/batch-queue"
@@ -64,7 +67,7 @@ async function executeQueuedTranslation<TContext>(
   options: {
     isBatch?: boolean
     context?: TContext
-    textFormat?: import("@/types/config/translate").TranslationTextFormat
+    textFormat?: TranslationTextFormat
     preserveLineBreaks?: boolean
     signal?: AbortSignal
   } = {},
@@ -443,13 +446,11 @@ export function setUpWebPageTranslationQueue(): void {
   // would otherwise be lost (#1881).
   const cancelledScopes = new CancelledScopeRegistry()
 
-  type WebTranslationPromptContext = WebPagePromptContext
-
-  const webPromptResolver: PromptResolver<WebTranslationPromptContext> = getTranslatePrompt
+  const webPromptResolver: PromptResolver<WebPagePromptContext> = getTranslatePrompt
 
   const queuesPromise = loadQueueSetupConfig("webpage", selectWebPageQueueConfig).then(
     ({ requestQueueConfig, batchQueueConfig, configSource }) =>
-      createTranslationQueues<WebTranslationPromptContext>({
+      createTranslationQueues<WebPagePromptContext>({
         requestQueueConfig,
         batchQueueConfig,
         promptResolver: webPromptResolver,
@@ -497,14 +498,14 @@ export function setUpWebPageTranslationQueue(): void {
     // the cache keys already persisted in storage — a new input that changes
     // what a translation means must be added HERE (this handler and the
     // builder below), not shipped as a pre-computed hash.
-    const context: WebTranslationPromptContext = {
+    const context: WebPagePromptContext = {
       webTitle: normalizePromptContextValue(webTitle),
       webDescription: normalizePromptContextValue(webDescription),
       webContent: normalizePromptContextValue(webContent),
       webSummary: normalizePromptContextValue(webSummary),
     }
 
-    return await intakeTranslationRequest<WebTranslationPromptContext, string>({
+    return await intakeTranslationRequest<WebPagePromptContext, string>({
       text,
       langConfig,
       scheduleAt,

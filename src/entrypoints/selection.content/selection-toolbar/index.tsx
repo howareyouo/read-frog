@@ -286,6 +286,70 @@ export function SelectionToolbar() {
     observedElement: tooltipRef,
   })
   useEffect(() => {
+    const showToolbarForSelection = (e: MouseEvent, interactiveTarget: Element | null) => {
+      const isInputOrTextarea =
+        document.activeElement instanceof HTMLInputElement ||
+        document.activeElement instanceof HTMLTextAreaElement
+
+      if (isInputOrTextarea && e.target !== document.activeElement) {
+        return
+      }
+
+      // check if there is text selected
+      const selection = window.getSelection()
+      const overlayShadowRoot = getSelectionOverlayShadowRoot(tooltipContainerRef.current)
+
+      if (
+        isSelectionInsideSelectionOverlay(selection, tooltipContainerRef.current, overlayShadowRoot)
+      ) {
+        preserveSelectionStateRef.current = true
+        return
+      }
+
+      const selectionSnapshot = readSelectionSnapshot(selection)
+
+      // https://github.com/mengxi-ream/read-frog/issues/547
+      // https://github.com/mengxi-ream/read-frog/pull/790
+      if (
+        !isInputOrTextarea &&
+        interactiveTarget &&
+        !selection?.containsNode(interactiveTarget, true)
+      ) {
+        return
+      }
+
+      if (selectionSnapshot) {
+        preserveSelectionStateRef.current = false
+        // Enter a native modal's top layer before React measures or shows the toolbar.
+        placeHostForSelection(selectionSnapshot.ranges)
+        setSelectionState({
+          selection: selectionSnapshot,
+          context: buildContextSnapshot(selectionSnapshot),
+        })
+        if (selectionStartRef.current) {
+          // Get selection start and end positions
+          const startX = selectionStartRef.current.x
+          const startY = selectionStartRef.current.y
+          const endX = e.clientX
+          const endY = e.clientY
+
+          // Determine and store selection direction
+          selectionDirectionRef.current = getSelectionDirection(startX, startY, endX, endY)
+        } else {
+          selectionDirectionRef.current = SelectionDirection.BOTTOM_RIGHT
+        }
+
+        const selectionPosition = { x: e.clientX, y: e.clientY }
+        selectionPositionRef.current = selectionPosition
+        selectionAnchorTrackerRef.current = createSelectionAnchorTracker(
+          selectionSnapshot.ranges,
+          selectionPosition,
+        )
+        selectionScrollTargetsRef.current = collectSelectionScrollTargets(selectionSnapshot.ranges)
+        setIsSelectionToolbarVisible(true)
+      }
+    }
+
     const handleMouseUp = (e: MouseEvent) => {
       if (isPointerDownInsideOverlayRef.current) {
         isPointerDownInsideOverlayRef.current = false
@@ -297,75 +361,7 @@ export function SelectionToolbar() {
 
       // Use requestAnimationFrame to delay selection check
       // This ensures selectionchange event fires first if text selection was cleared
-      requestAnimationFrame(() => {
-        const isInputOrTextarea =
-          document.activeElement instanceof HTMLInputElement ||
-          document.activeElement instanceof HTMLTextAreaElement
-
-        if (isInputOrTextarea && e.target !== document.activeElement) {
-          return
-        }
-
-        // check if there is text selected
-        const selection = window.getSelection()
-        const overlayShadowRoot = getSelectionOverlayShadowRoot(tooltipContainerRef.current)
-
-        if (
-          isSelectionInsideSelectionOverlay(
-            selection,
-            tooltipContainerRef.current,
-            overlayShadowRoot,
-          )
-        ) {
-          preserveSelectionStateRef.current = true
-          return
-        }
-
-        const selectionSnapshot = readSelectionSnapshot(selection)
-
-        // https://github.com/mengxi-ream/read-frog/issues/547
-        // https://github.com/mengxi-ream/read-frog/pull/790
-        if (
-          !isInputOrTextarea &&
-          interactiveTarget &&
-          !selection?.containsNode(interactiveTarget, true)
-        ) {
-          return
-        }
-
-        if (selectionSnapshot) {
-          preserveSelectionStateRef.current = false
-          // Enter a native modal's top layer before React measures or shows the toolbar.
-          placeHostForSelection(selectionSnapshot.ranges)
-          setSelectionState({
-            selection: selectionSnapshot,
-            context: buildContextSnapshot(selectionSnapshot),
-          })
-          if (selectionStartRef.current) {
-            // Get selection start and end positions
-            const startX = selectionStartRef.current.x
-            const startY = selectionStartRef.current.y
-            const endX = e.clientX
-            const endY = e.clientY
-
-            // Determine and store selection direction
-            selectionDirectionRef.current = getSelectionDirection(startX, startY, endX, endY)
-          } else {
-            selectionDirectionRef.current = SelectionDirection.BOTTOM_RIGHT
-          }
-
-          const selectionPosition = { x: e.clientX, y: e.clientY }
-          selectionPositionRef.current = selectionPosition
-          selectionAnchorTrackerRef.current = createSelectionAnchorTracker(
-            selectionSnapshot.ranges,
-            selectionPosition,
-          )
-          selectionScrollTargetsRef.current = collectSelectionScrollTargets(
-            selectionSnapshot.ranges,
-          )
-          setIsSelectionToolbarVisible(true)
-        }
-      })
+      requestAnimationFrame(() => showToolbarForSelection(e, interactiveTarget))
     }
 
     const handleMouseDown = (e: MouseEvent) => {

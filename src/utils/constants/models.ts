@@ -99,13 +99,6 @@ const OPENAI_GPT5_RECOMMENDED_MODEL_OPTIONS: Array<{
     },
   ]
 })
-
-export function getOpenAIGPT5ReasoningEffortPolicy(
-  model: string,
-): OpenAIGPT5ReasoningEffortPolicy | undefined {
-  return OPENAI_GPT5_REASONING_EFFORT_POLICIES.find(({ pattern }) => pattern.test(model))
-}
-
 /**
  * Model options configuration.
  * Flat list design: first match wins, more specific patterns should be placed first.

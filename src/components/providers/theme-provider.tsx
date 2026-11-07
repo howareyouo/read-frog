@@ -38,8 +38,8 @@ export function ThemeProvider({
     () => window?.matchMedia?.("(prefers-color-scheme: dark)")?.matches ?? false,
   )
 
-  const theme: Theme =
-    forcedTheme ?? (themeMode === "system" ? (prefersDark ? "dark" : "light") : themeMode)
+  const systemTheme: Theme = prefersDark ? "dark" : "light"
+  const theme: Theme = forcedTheme ?? (themeMode === "system" ? systemTheme : themeMode)
 
   // Apply theme to document or shadow root container
   useLayoutEffect(() => {

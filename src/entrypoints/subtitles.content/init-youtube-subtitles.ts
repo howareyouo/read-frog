@@ -30,13 +30,19 @@ function isYoutubeShorts(): boolean {
   return YOUTUBE_SHORTS_PATH_PATTERN.test(window.location.pathname)
 }
 
+function resolveYoutubePageMode(shorts: boolean, embedded: boolean) {
+  if (shorts) return "shorts"
+  if (embedded) return "embed"
+  return "watch"
+}
+
 export function initYoutubeSubtitles(ctx: ContentScriptContext) {
   let initialized = false
   let adapter: ReturnType<typeof createYoutubeSubtitlesAdapter> | null = null
 
   const shorts = isYoutubeShorts()
   const embedded = isYoutubeEmbed()
-  const mode = shorts ? "shorts" : embedded ? "embed" : "watch"
+  const mode = resolveYoutubePageMode(shorts, embedded)
   const config = getYoutubeConfig({ mode })
 
   const tryInit = async () => {

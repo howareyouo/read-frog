@@ -120,25 +120,3 @@ export async function removeBackup(backupId: string): Promise<void> {
     throw error
   }
 }
-
-/**
- * Clear all backups
- */
-export async function clearAllBackups(): Promise<void> {
-  try {
-    const backupIds = (await storage.getItem<string[]>("local:backup_ids")) ?? []
-
-    // Remove all backup items
-    await storage.removeItems(
-      backupIds.map((id) => ({ key: `local:${id}` as const, options: { removeMeta: true } })),
-    )
-
-    // Clear backup IDs list
-    await storage.removeItem("local:backup_ids")
-
-    logger.info("All backups cleared")
-  } catch (error) {
-    logger.error("Error clearing backups:", error)
-    throw error
-  }
-}

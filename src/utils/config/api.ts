@@ -24,31 +24,3 @@ export function getObjectWithoutAPIKeys<T extends Record<string, any>>(originalO
     return originalObject
   }
 }
-
-export function hasAPIKey(obj: any): boolean {
-  function deepCheck(value: any): boolean {
-    if (Array.isArray(value)) {
-      return value.some(deepCheck)
-    }
-    if (value && typeof value === "object") {
-      for (const key in value) {
-        if (key === "apiKey" && value[key]) {
-          return true
-        }
-        if (key === "apiKeys" && Array.isArray(value[key]) && value[key].some((k: any) => k)) {
-          return true
-        }
-        if (deepCheck(value[key])) {
-          return true
-        }
-      }
-    }
-    return false
-  }
-
-  try {
-    return deepCheck(obj)
-  } catch {
-    return false
-  }
-}

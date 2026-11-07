@@ -94,8 +94,6 @@ export const ENSURE_SUBTITLES_RESPONSE_TYPE = "READ_FROG_ENSURE_SUBTITLES_DONE"
 export const POST_MESSAGE_TIMEOUT_MS = 6000
 
 // YouTube player wait constants
-export const MAX_PLAYER_WAIT_ATTEMPTS = 50
-export const PLAYER_WAIT_INTERVAL_MS = 100
 export const MAX_STATE_WAIT_ATTEMPTS = 20
 export const STATE_WAIT_INTERVAL_MS = 300
 export const MAX_FETCH_RETRIES = 5

@@ -11,11 +11,7 @@ import {
   GIANT_SPLIT_STRANDED_TEXT_MAX_UNITS,
 } from "@/utils/constants/translate"
 import { getRandomUUID } from "@/utils/crypto-polyfill"
-import {
-  hasNoWalkAncestor,
-  isHTMLElement,
-  isWalkBlockedElement as isWalkBlockedElementFilter,
-} from "@/utils/host/dom/filter"
+import { hasNoWalkAncestor, isHTMLElement, isWalkBlockedElement } from "@/utils/host/dom/filter"
 import { deepQueryTopLevelSelector } from "@/utils/host/dom/find"
 import {
   canSplitGiantWithoutStrandingOwnText,
@@ -643,22 +639,15 @@ export class PageTranslationManager implements IPageTranslationManager {
   }
 
   /**
-   * Track the same blocked states that the traversal skips, so hidden accordion
-   * panels can be re-walked when the site reveals an existing subtree.
-   */
-  private isWalkBlockedElement(element: HTMLElement, config: Config): boolean {
-    return isWalkBlockedElementFilter(element, config)
-  }
-
-  /**
-   * Handle attribute changes and only trigger observation
-   * when element transitions from blocked to walkable.
+   * Handle attribute changes and only trigger observation when element
+   * transitions from blocked to walkable. The cache tracks the same blocked
+   * states the traversal skips, so hidden accordion panels can be re-walked
+   * when the site reveals an existing subtree.
    */
   private didChangeToWalkable(element: HTMLElement, config: Config): boolean {
     const wasWalkBlocked = this.walkBlockedElementsCache.has(element)
-    const isWalkBlockedNow = this.isWalkBlockedElement(element, config)
+    const isWalkBlockedNow = isWalkBlockedElement(element, config)
 
-    // Update cache with current state
     if (isWalkBlockedNow) {
       this.walkBlockedElementsCache.add(element)
     } else {
@@ -673,7 +662,7 @@ export class PageTranslationManager implements IPageTranslationManager {
    */
   private addWalkBlockedElements(element: HTMLElement, config: Config): void {
     const walkBlockedElements = deepQueryTopLevelSelector(element, (el) =>
-      this.isWalkBlockedElement(el, config),
+      isWalkBlockedElement(el, config),
     )
     walkBlockedElements.forEach((el) => this.walkBlockedElementsCache.add(el))
   }
@@ -831,6 +820,15 @@ export class PageTranslationManager implements IPageTranslationManager {
     refreshingSources.add(source)
     let handledVersion = 0
     let passes = 0
+    // The source is still ours to retranslate: the session and walk that
+    // scheduled this pass are the live ones and the node is still mounted.
+    const isSourceLive = () =>
+      this.isPageTranslating &&
+      this.translationSessionVersion === sessionVersion &&
+      this.walkId === walkId &&
+      source.isConnected
+    // Staleness arrived after the pass being handled, so another pass is due.
+    const hasNewerStaleness = () => this.retranslationScheduler.versionOf(source) !== handledVersion
     try {
       do {
         if (!this.retranslationScheduler.consumeBudget(source)) {
@@ -852,20 +850,11 @@ export class PageTranslationManager implements IPageTranslationManager {
           await translateNodesBilingualMode([source], walkId, config)
         }
       } while (
-        this.isPageTranslating &&
-        this.translationSessionVersion === sessionVersion &&
-        this.walkId === walkId &&
-        source.isConnected &&
-        this.retranslationScheduler.versionOf(source) !== handledVersion &&
+        isSourceLive() &&
+        hasNewerStaleness() &&
         passes < PageTranslationManager.MAX_REFRESH_PASSES
       )
-      if (
-        this.isPageTranslating &&
-        this.translationSessionVersion === sessionVersion &&
-        this.walkId === walkId &&
-        source.isConnected &&
-        this.retranslationScheduler.versionOf(source) !== handledVersion
-      ) {
+      if (isSourceLive() && hasNewerStaleness()) {
         // Still dirty after the pass cap — defer the follow-up.
         this.scheduleRetranslateRetry(source, sessionVersion)
       }

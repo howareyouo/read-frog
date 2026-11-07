@@ -36,7 +36,8 @@ export function parseBatchResult(result: string, expectedCount: number): string[
   })
 
   const ids = [...byId.keys()]
-  if (ids.length === expectedCount && ids.every((id, index) => id === index)) {
+  const isContiguousFromZero = ids.every((id, index) => id === index)
+  if (isContiguousFromZero && ids.length === expectedCount) {
     return Array.from({ length: expectedCount }, (_, id) => byId.get(id)!)
   }
 
@@ -47,7 +48,7 @@ export function parseBatchResult(result: string, expectedCount: number): string[
   // tail — instead of discarding k good translations and re-paying all
   // expectedCount as individual requests. Interior gaps or reordering shift
   // every later segment, so nothing is salvageable there.
-  if (ids.length > 0 && ids.length < expectedCount && ids.every((id, index) => id === index)) {
+  if (isContiguousFromZero && ids.length > 0 && ids.length < expectedCount) {
     const salvaged = ids.map((id) => byId.get(id)!)
     throw new BatchCountMismatchError(expectedCount, ids.length, salvaged, salvaged)
   }

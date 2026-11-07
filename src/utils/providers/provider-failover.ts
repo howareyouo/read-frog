@@ -84,8 +84,12 @@ export async function executeWithProviderFailover<T>(args: {
     if (signal?.aborted) throw lastError
   }
 
+  // Widened over the whole candidate list, not just the providers this request
+  // happened to burn: if another one is free in 2s, the queue should be back to
+  // work in 2s. Computed once: the two failure paths below both report it.
+  const recoveryMs = soonestCooldownRecoveryMs(candidates)
+
   if (lastError === undefined) {
-    const recoveryMs = soonestCooldownRecoveryMs(candidates)
     if (candidates.length > 0 && recoveryMs > 0) {
       // Nothing selectable, but only because the fleet is cooling: hand the
       // queue a rate-limit error so it waits for the first recovery instead of
@@ -95,10 +99,6 @@ export async function executeWithProviderFailover<T>(args: {
     throw new Error("No subtitles translation provider available")
   }
 
-  // Widened over the whole candidate list, not just the providers this request
-  // happened to burn: if another one is free in 2s, the queue should be back to
-  // work in 2s.
-  const recoveryMs = soonestCooldownRecoveryMs(candidates)
   if (recoveryMs > 0) {
     // The first recovery in the fleet, not the last provider's own window: the
     // retry that follows the pause will be routed to whichever one is back.
