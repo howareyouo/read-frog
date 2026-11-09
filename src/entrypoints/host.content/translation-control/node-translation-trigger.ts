@@ -23,10 +23,7 @@ interface TriggerContext {
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
 
-  const tag = target.tagName
-  if (tag === "INPUT" || tag === "TEXTAREA") return true
-  if (target.isContentEditable) return true
-  return false
+  return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable
 }
 
 function isDocumentSurfaceTarget(target: EventTarget | null): boolean {
@@ -38,18 +35,17 @@ function isDocumentSurfaceTarget(target: EventTarget | null): boolean {
   )
 }
 
-function shouldTriggerOnHold(config: Config | null): config is Config {
+function isNodeTranslationEnabled(config: Config | null): config is Config {
   if (config === null) return false
-  return (
-    config.pageTranslation.node.enabled && config.pageTranslation.node.hotkey === "clickAndHold"
-  )
+  return config.pageTranslation.node.enabled
+}
+
+function shouldTriggerOnHold(config: Config | null): config is Config {
+  return isNodeTranslationEnabled(config) && config.pageTranslation.node.hotkey === "clickAndHold"
 }
 
 function shouldTriggerOnHotkey(config: Config | null): config is Config {
-  if (config === null) return false
-  return (
-    config.pageTranslation.node.enabled && config.pageTranslation.node.hotkey !== "clickAndHold"
-  )
+  return isNodeTranslationEnabled(config) && config.pageTranslation.node.hotkey !== "clickAndHold"
 }
 
 /**
@@ -265,11 +261,15 @@ function registerHotkeySession({
   let actionTriggered = false
   let activeHotkeyEventKey: string | null = null
 
-  const resetHotkeySession = () => {
+  const clearHotkeyTimer = () => {
     if (timerId) {
       clearTimeout(timerId)
       timerId = null
     }
+  }
+
+  const resetHotkeySession = () => {
+    clearHotkeyTimer()
     isHotkeyPressed = false
     isHotkeySessionPure = true
     actionTriggered = false
@@ -322,17 +322,11 @@ function registerHotkeySession({
               })()
             }, NODE_TRANSLATION_HOLD_TRIGGER_MS)
 
-            if (!isHotkeySessionPure && timerId) {
-              clearTimeout(timerId)
-              timerId = null
-            }
+            if (!isHotkeySessionPure) clearHotkeyTimer()
           }
         } else {
           isHotkeySessionPure = false
-          if (isHotkeyPressed && timerId) {
-            clearTimeout(timerId)
-            timerId = null
-          }
+          if (isHotkeyPressed) clearHotkeyTimer()
         }
       })()
     },
@@ -356,10 +350,7 @@ function registerHotkeySession({
 
         if (event.key === hotkeyEventKey || event.key === activeHotkeyEventKey) {
           if (isHotkeyPressed && isHotkeySessionPure) {
-            if (timerId) {
-              clearTimeout(timerId)
-              timerId = null
-            }
+            clearHotkeyTimer()
             if (!actionTriggered) {
               const currentConfig = await getCurrentConfig()
               if (!shouldTriggerOnHotkey(currentConfig)) return

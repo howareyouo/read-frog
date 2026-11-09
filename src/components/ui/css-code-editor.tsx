@@ -7,7 +7,7 @@
 
 import { BaseCodeEditor, type BaseCodeEditorProps } from "./base-code-editor"
 
-interface CSSCodeEditorProps extends Omit<BaseCodeEditorProps, "language"> {}
+type CSSCodeEditorProps = Omit<BaseCodeEditorProps, "language">
 
 export function CSSCodeEditor({ hasError, ...props }: CSSCodeEditorProps) {
   return <BaseCodeEditor hasError={hasError} {...props} language="css" />

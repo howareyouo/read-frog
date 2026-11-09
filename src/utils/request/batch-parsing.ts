@@ -36,9 +36,10 @@ export function parseBatchResult(result: string, expectedCount: number): string[
   })
 
   const ids = [...byId.keys()]
+  const values = ids.map((id) => byId.get(id)!)
   const isContiguousFromZero = ids.every((id, index) => id === index)
   if (isContiguousFromZero && ids.length === expectedCount) {
-    return Array.from({ length: expectedCount }, (_, id) => byId.get(id)!)
+    return values
   }
 
   // Contiguous in-order prefix (seg 0..k-1, k < expected): the common failure

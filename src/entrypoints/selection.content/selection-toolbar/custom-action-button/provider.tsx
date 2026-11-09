@@ -16,6 +16,7 @@ import { SelectionToolbarTitleContent } from "../../components/selection-toolbar
 import { normalizeSelectedText } from "../../utils"
 import type { SelectionSession } from "../atoms"
 import { contextAtom, selectionAtom } from "../atoms"
+import type { SelectionToolbarPrecheckErrorCode } from "../inline-error"
 import { createSelectionToolbarPrecheckError } from "../inline-error"
 import { usePopoverSessionLifecycle } from "../use-popover-session-lifecycle"
 import { useSelectionOpenRequestResolver } from "../use-selection-open-request"
@@ -35,6 +36,11 @@ interface SelectionCustomActionPendingOpenRequest {
 
 interface SelectionCustomActionContextValue {
   openToolbarCustomAction: (actionId: string, triggerElement: HTMLElement | null) => void
+}
+
+function showCustomActionPrecheckToast(code: SelectionToolbarPrecheckErrorCode) {
+  const error = createSelectionToolbarPrecheckError("customAction", code)
+  toastManager.add({ type: "error", title: error.description })
 }
 
 const {
@@ -171,15 +177,13 @@ export function SelectionCustomActionProvider({ children }: { children: ReactNod
     (actionId: string) => {
       const action = findSelectionToolbarAction(selectionToolbarConfig, actionId)
       if (!action || action.enabled === false) {
-        const nextError = createSelectionToolbarPrecheckError("customAction", "actionUnavailable")
-        toastManager.add({ type: "error", title: nextError.description })
+        showCustomActionPrecheckToast("actionUnavailable")
         return
       }
 
       const request = resolveContextMenuOpenRequest()
       if (!request) {
-        const nextError = createSelectionToolbarPrecheckError("customAction", "missingSelection")
-        toastManager.add({ type: "error", title: nextError.description })
+        showCustomActionPrecheckToast("missingSelection")
         return
       }
 

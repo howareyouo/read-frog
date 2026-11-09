@@ -265,27 +265,31 @@ export function SelectionTranslationProvider({ children }: { children: ReactNode
       )
       const providerIndex = nextFeatureProviderIndex("selectionTranslation", usableProviders.length)
       const provider = providerIndex >= 0 ? usableProviders[providerIndex] : undefined
-      if (!provider) {
-        if (task.isCurrentRun(runId)) {
-          task.failPrecheck(
-            runId,
-            createSelectionToolbarPrecheckError("translate", "providerUnavailable"),
-          )
+
+      const failProviderUnavailable = () => {
+        if (!task.isCurrentRun(runId)) {
+          return
         }
+
+        task.failPrecheck(
+          runId,
+          createSelectionToolbarPrecheckError("translate", "providerUnavailable"),
+        )
+      }
+
+      if (!provider) {
+        failProviderUnavailable()
         return
       }
 
       try {
         let nextTranslatedText = ""
         if (!isTranslateProviderConfig(provider.config)) {
-          if (task.isCurrentRun(runId)) {
-            task.failPrecheck(
-              runId,
-              createSelectionToolbarPrecheckError("translate", "providerUnavailable"),
-            )
-          }
+          failProviderUnavailable()
           return
-        } else if (isLLMProviderConfig(provider.config)) {
+        }
+
+        if (isLLMProviderConfig(provider.config)) {
           const providerConfig = provider.config
           task.updateThinking(runId, { status: "thinking", text: "" })
 

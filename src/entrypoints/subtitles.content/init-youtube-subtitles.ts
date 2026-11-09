@@ -50,13 +50,7 @@ export function initYoutubeSubtitles(ctx: ContentScriptContext) {
       return
     }
 
-    if (!adapter) {
-      adapter = createYoutubeSubtitlesAdapter(config)
-    }
-
-    if (!adapter) {
-      return
-    }
+    adapter ??= createYoutubeSubtitlesAdapter(config)
 
     await mountSubtitlesUI({ adapter, config, menuBelow: shorts })
 

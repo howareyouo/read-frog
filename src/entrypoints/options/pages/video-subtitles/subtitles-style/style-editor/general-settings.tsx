@@ -27,6 +27,10 @@ import {
 import { i18n } from "@/utils/i18n"
 import { deepmerge } from "@/utils/merge"
 
+const DISPLAY_MODES: SubtitlesDisplayMode[] = ["bilingual", "originalOnly", "translationOnly"]
+
+const TRANSLATION_POSITIONS: SubtitlesTranslationPosition[] = ["above", "below"]
+
 export function GeneralSettings() {
   const [videoSubtitlesConfig, setVideoSubtitlesConfig] = useAtom(
     configFieldsAtomMap.videoSubtitles,
@@ -102,15 +106,11 @@ export function GeneralSettings() {
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                <SelectItem value="bilingual">
-                  {i18n.t("options.videoSubtitles.style.displayMode.bilingual")}
-                </SelectItem>
-                <SelectItem value="originalOnly">
-                  {i18n.t("options.videoSubtitles.style.displayMode.originalOnly")}
-                </SelectItem>
-                <SelectItem value="translationOnly">
-                  {i18n.t("options.videoSubtitles.style.displayMode.translationOnly")}
-                </SelectItem>
+                {DISPLAY_MODES.map((mode) => (
+                  <SelectItem key={mode} value={mode}>
+                    {i18n.t(`options.videoSubtitles.style.displayMode.${mode}`)}
+                  </SelectItem>
+                ))}
               </SelectGroup>
             </SelectContent>
           </Select>
@@ -131,12 +131,11 @@ export function GeneralSettings() {
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  <SelectItem value="above">
-                    {i18n.t("options.videoSubtitles.style.translationPosition.above")}
-                  </SelectItem>
-                  <SelectItem value="below">
-                    {i18n.t("options.videoSubtitles.style.translationPosition.below")}
-                  </SelectItem>
+                  {TRANSLATION_POSITIONS.map((position) => (
+                    <SelectItem key={position} value={position}>
+                      {i18n.t(`options.videoSubtitles.style.translationPosition.${position}`)}
+                    </SelectItem>
+                  ))}
                 </SelectGroup>
               </SelectContent>
             </Select>

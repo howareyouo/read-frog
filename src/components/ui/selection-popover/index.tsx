@@ -250,9 +250,7 @@ function SelectionPopoverRoot({
     <SelectionPopoverRootContext value={contextValue}>
       <DialogPrimitive.Root
         open={open}
-        onOpenChange={(nextOpen) => {
-          setOpen(nextOpen)
-        }}
+        onOpenChange={setOpen}
         disablePointerDismissal={pinned || disablePointerDismissal}
         modal={false}
       >
@@ -328,29 +326,31 @@ const SELECTION_POPOVER_RESIZE_CURSORS: Record<SelectionPopoverResizeDirection, 
 type SelectionPopoverShellProps = Omit<
   React.ComponentProps<"div">,
   "onDrag" | "onDragStart" | "ref"
-> &
-  ReturnType<typeof useSelectionPopoverLayout> & {
-    ref?: React.Ref<HTMLDivElement>
-  }
+> & {
+  layout: ReturnType<typeof useSelectionPopoverLayout>
+  ref?: React.Ref<HTMLDivElement>
+}
 
 function SelectionPopoverShell({
   children,
   className,
-  defaultLayout,
-  handleDrag,
-  handleDragStart,
-  handleDragStop,
-  handleResizeStop,
-  handleWheel,
-  isDragging: _isDragging,
-  minHeight,
-  minWidth,
-  position,
-  elementRef,
+  layout,
   ref: forwardedRef,
   style,
   ...props
 }: SelectionPopoverShellProps) {
+  const {
+    elementRef,
+    position,
+    defaultLayout,
+    minWidth,
+    minHeight,
+    handleDragStart,
+    handleDrag,
+    handleDragStop,
+    handleResizeStop,
+    handleWheel,
+  } = layout
   const sizeRef = React.useRef<{ width: number | null; height: number | null }>({
     width: defaultLayout.width,
     height: null,
@@ -552,22 +552,11 @@ function SelectionPopoverContent({
   // selection session.
   const [bodyElement, setBodyElement] = React.useState<HTMLDivElement | null>(null)
 
-  const {
-    elementRef,
-    isDragging,
-    position,
-    defaultLayout,
-    minWidth,
-    minHeight,
-    handleDragStart,
-    handleDrag,
-    handleDragStop,
-    handleResizeStop,
-    handleWheel,
-  } = useSelectionPopoverLayout({
+  const layout = useSelectionPopoverLayout({
     anchor,
     isVisible: open,
   })
+  const { isDragging } = layout
 
   const handleClose = React.useCallback(() => {
     setOpen(false)
@@ -624,21 +613,7 @@ function SelectionPopoverContent({
         )}
         finalFocus={resolvedFinalFocus}
       >
-        <SelectionPopoverShell
-          elementRef={elementRef}
-          isDragging={isDragging}
-          position={position}
-          defaultLayout={defaultLayout}
-          minWidth={minWidth}
-          minHeight={minHeight}
-          handleDragStart={handleDragStart}
-          handleDrag={handleDrag}
-          handleDragStop={handleDragStop}
-          handleResizeStop={handleResizeStop}
-          handleWheel={handleWheel}
-        >
-          {shell}
-        </SelectionPopoverShell>
+        <SelectionPopoverShell layout={layout}>{shell}</SelectionPopoverShell>
       </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>
   )

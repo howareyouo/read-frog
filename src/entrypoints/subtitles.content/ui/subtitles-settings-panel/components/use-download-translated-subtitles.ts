@@ -1,5 +1,5 @@
 import { useAtomValue } from "jotai"
-import { useContext, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { i18n } from "@/utils/i18n"
 import { TranslatedDownloadPhase, translatedSubtitlesDownloadStatusAtom } from "../../../atoms"
 import { useSubtitlesUI } from "../../subtitles-ui-context"

@@ -2,19 +2,19 @@ const timedtextUrlCache: Map<string, string> = new Map()
 const timedtextUrlWaiters: Map<string, Array<(url: string) => void>> = new Map()
 
 function cacheTimedtextUrl(url: string): void {
-  if (url.includes("api/timedtext")) {
-    const parsedUrl = new URL(url)
-    const videoId = parsedUrl.searchParams.get("v")
-    const pot = parsedUrl.searchParams.get("pot")
-    if (videoId && pot) {
-      timedtextUrlCache.set(videoId, url)
+  if (!url.includes("api/timedtext")) return
 
-      const waiters = timedtextUrlWaiters.get(videoId)
-      if (waiters) {
-        waiters.forEach((resolve) => resolve(url))
-        timedtextUrlWaiters.delete(videoId)
-      }
-    }
+  const parsedUrl = new URL(url)
+  const videoId = parsedUrl.searchParams.get("v")
+  const pot = parsedUrl.searchParams.get("pot")
+  if (!videoId || !pot) return
+
+  timedtextUrlCache.set(videoId, url)
+
+  const waiters = timedtextUrlWaiters.get(videoId)
+  if (waiters) {
+    waiters.forEach((resolve) => resolve(url))
+    timedtextUrlWaiters.delete(videoId)
   }
 }
 

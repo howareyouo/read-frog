@@ -11,7 +11,7 @@ export async function decorateTranslationNode(
   translatedNode: HTMLElement,
   styleConfig: TranslationNodeStyleConfig,
 ): Promise<void> {
-  if (translationNodeStylePresetSchema.safeParse(styleConfig.preset).error) return
+  if (!translationNodeStylePresetSchema.safeParse(styleConfig.preset).success) return
 
   // The node's own document rather than the ambient one: on a real page the two are the same, but
   // the options page previews this inside an iframe, and the styling has to land in the frame that

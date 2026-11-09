@@ -305,17 +305,16 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
       return
     }
 
-    this.clearNavigationReinitTimeout()
-    this.navigationReinitTimeoutId = setTimeout(() => {
-      this.navigationReinitTimeoutId = null
-      void this.handleNavigation()
-    }, NAVIGATION_HANDLER_DELAY)
+    this.scheduleNavigationReinit()
   }
 
   notifyNavigation() {
     this.hasPendingNavigationReset = true
     this.clearVisibleStateForNavigation()
+    this.scheduleNavigationReinit()
+  }
 
+  private scheduleNavigationReinit() {
     this.clearNavigationReinitTimeout()
     this.navigationReinitTimeoutId = setTimeout(() => {
       this.navigationReinitTimeoutId = null
@@ -447,10 +446,6 @@ export class UniversalVideoAdapter implements SubtitlesProvidersAdapter {
   }
 
   private toggleSubtitlesWithSource(enabled: boolean) {
-    this.handleToggleSubtitles(enabled)
-  }
-
-  private handleToggleSubtitles(enabled: boolean) {
     if (enabled) {
       void this.switchSubtitlesFetcher(SUBTITLES_SOURCE.NATIVE)
     } else {

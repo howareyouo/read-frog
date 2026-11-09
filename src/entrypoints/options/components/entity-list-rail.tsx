@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Icon } from "@/components/icons/icon"
 import { cn } from "@/utils/styles/utils"
 
@@ -6,6 +6,17 @@ interface EntityListRailProps {
   children: React.ReactNode
   className?: string
   containerClassName?: string
+}
+
+function readScrollState(container: HTMLElement) {
+  const canScroll = container.scrollHeight > container.clientHeight
+  const isAtBottom =
+    Math.abs(container.scrollHeight - container.clientHeight - container.scrollTop) < 2
+  return {
+    canScroll,
+    isScrolledToBottom: isAtBottom || !canScroll,
+    isScrolledToTop: container.scrollTop < 2,
+  }
 }
 
 export function EntityListRail({ children, className, containerClassName }: EntityListRailProps) {
@@ -21,14 +32,10 @@ export function EntityListRail({ children, className, containerClassName }: Enti
         return
       }
 
-      const nextCanScroll = container.scrollHeight > container.clientHeight
-      const nextIsAtBottom =
-        Math.abs(container.scrollHeight - container.clientHeight - container.scrollTop) < 2
-      const nextIsAtTop = container.scrollTop < 2
-
-      setCanScroll(nextCanScroll)
-      setIsScrolledToBottom(nextIsAtBottom || !nextCanScroll)
-      setIsScrolledToTop(nextIsAtTop)
+      const next = readScrollState(container)
+      setCanScroll(next.canScroll)
+      setIsScrolledToBottom(next.isScrolledToBottom)
+      setIsScrolledToTop(next.isScrolledToTop)
     }, 100)
 
     return () => clearTimeout(timeoutId)
@@ -41,14 +48,10 @@ export function EntityListRail({ children, className, containerClassName }: Enti
         return
       }
 
-      const nextCanScroll = container.scrollHeight > container.clientHeight
-      const nextIsAtBottom =
-        Math.abs(container.scrollHeight - container.clientHeight - container.scrollTop) < 2
-      const nextIsAtTop = container.scrollTop < 2
-
-      setCanScroll(nextCanScroll)
-      setIsScrolledToBottom(nextIsAtBottom || !nextCanScroll)
-      setIsScrolledToTop(nextIsAtTop)
+      const next = readScrollState(container)
+      setCanScroll(next.canScroll)
+      setIsScrolledToBottom(next.isScrolledToBottom)
+      setIsScrolledToTop(next.isScrolledToTop)
     }
 
     const container = scrollContainerRef.current

@@ -7,6 +7,7 @@ import { Sha256Hex } from "@/utils/hash"
 import { prepareTranslationText } from "@/utils/host/translate/text-preparation"
 import { getTranslatePrompt } from "@/utils/prompts/translate"
 import type { SerializableProviderRef } from "@/utils/providers/provider-ref"
+import { getProviderCacheIdentity } from "@/utils/providers/provider-ref"
 import { normalizeWebPagePromptContext } from "./prompt-context"
 
 export async function buildWebPageHashComponents(
@@ -26,7 +27,7 @@ export async function buildWebPageHashComponents(
     preparedText,
     // Rotation-stable surfaces pass the provider-SET identity here; the
     // fallback keeps per-provider invalidation for single-dispatch callers.
-    providerCacheIdentity ?? JSON.stringify(providerConfig),
+    providerCacheIdentity ?? getProviderCacheIdentity(providerRef),
     partialLangConfig.sourceCode,
     partialLangConfig.targetCode,
   ]

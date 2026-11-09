@@ -69,10 +69,7 @@ async function initApp() {
 
   const tabId = activeTab[0]!.id
 
-  let isPageTranslated: boolean = false
-  if (tabId) {
-    isPageTranslated = await sendMessage("getEnablePageTranslation", { tabId })
-  }
+  const isPageTranslated = tabId ? await sendMessage("getEnablePageTranslation", { tabId }) : false
 
   const isInPatterns = tabId ? await getIsInPatterns(config.pageTranslation) : false
 

@@ -53,6 +53,17 @@ export function isLocalProviderConfigCompatibleWithCapability<C extends Provider
   return getLocalProviderPredicateForCapability(capability)(providerConfig)
 }
 
+function isSelectableForCapability(
+  capability: ProviderCapability,
+  providerConfig: ProviderConfig,
+  requireEnable: boolean,
+): boolean {
+  return (
+    (!requireEnable || providerConfig.enabled) &&
+    isLocalProviderConfigCompatibleWithCapability(capability, providerConfig)
+  )
+}
+
 export function doesProviderSupportsCapability(
   capability: ProviderCapability,
   providersConfig: ProvidersConfig,
@@ -64,10 +75,7 @@ export function doesProviderSupportsCapability(
     return false
   }
 
-  return (
-    (!options.requireEnable || providerConfig.enabled) &&
-    isLocalProviderConfigCompatibleWithCapability(capability, providerConfig)
-  )
+  return isSelectableForCapability(capability, providerConfig, options.requireEnable ?? false)
 }
 
 export function getProviderIdsForCapability(
@@ -76,10 +84,8 @@ export function getProviderIdsForCapability(
   options: { requireEnable?: boolean } = {},
 ): string[] {
   return providersConfig
-    .filter(
-      (provider) =>
-        (!options.requireEnable || provider.enabled) &&
-        isLocalProviderConfigCompatibleWithCapability(capability, provider),
+    .filter((provider) =>
+      isSelectableForCapability(capability, provider, options.requireEnable ?? false),
     )
     .map((provider) => provider.id)
 }
@@ -88,10 +94,7 @@ export function getSelectableProvidersForCapability(
   capability: ProviderCapability,
   providersConfig: ProvidersConfig,
 ): ProviderSelectorOption[] {
-  return providersConfig.filter(
-    (provider) =>
-      provider.enabled && isLocalProviderConfigCompatibleWithCapability(capability, provider),
-  )
+  return providersConfig.filter((provider) => isSelectableForCapability(capability, provider, true))
 }
 
 export function resolveProviderRefForCapability<C extends ProviderCapability>(

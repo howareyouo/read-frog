@@ -86,15 +86,10 @@ function normalizeLegacyReservedPromptIds(value: unknown, builtInPromptIds: read
   const reservedIds = new Set(builtInPromptIds)
   const usedIds = new Set(builtInPromptIds)
   for (const pattern of promptConfig.patterns) {
-    if (
-      pattern &&
-      typeof pattern === "object" &&
-      !Array.isArray(pattern) &&
-      typeof (pattern as Record<string, unknown>).id === "string" &&
-      !reservedIds.has((pattern as Record<string, unknown>).id as string)
-    ) {
-      usedIds.add((pattern as Record<string, unknown>).id as string)
-    }
+    if (!pattern || typeof pattern !== "object" || Array.isArray(pattern)) continue
+
+    const { id } = pattern as Record<string, unknown>
+    if (typeof id === "string" && !reservedIds.has(id)) usedIds.add(id)
   }
 
   let selectedCustomId: string | undefined

@@ -38,23 +38,23 @@ export function ErrorButton({ error }: { error: APICallError }) {
   )
 }
 
-function StatusCode({ statusCode }: { statusCode: number }) {
-  const getStatusCodeColor = (code: number) => {
-    const firstDigit = Math.floor(code / 100)
-    switch (firstDigit) {
-      case 2:
-        return "bg-green-500" // 2xx - Success
-      case 3:
-        return "bg-blue-500" // 3xx - Redirection
-      case 4:
-        return "bg-yellow-500" // 4xx - Client Error
-      case 5:
-        return "bg-red-500" // 5xx - Server Error
-      default:
-        return "bg-gray-500" // Unknown
-    }
+function getStatusCodeColor(code: number) {
+  const firstDigit = Math.floor(code / 100)
+  switch (firstDigit) {
+    case 2:
+      return "bg-green-500" // 2xx - Success
+    case 3:
+      return "bg-blue-500" // 3xx - Redirection
+    case 4:
+      return "bg-yellow-500" // 4xx - Client Error
+    case 5:
+      return "bg-red-500" // 5xx - Server Error
+    default:
+      return "bg-gray-500" // Unknown
   }
+}
 
+function StatusCode({ statusCode }: { statusCode: number }) {
   return (
     <div className="mb-2 flex items-center gap-2">
       <div className={`h-2 w-2 rounded-full ${getStatusCodeColor(statusCode)}`} />

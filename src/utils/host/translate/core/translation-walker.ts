@@ -70,6 +70,11 @@ export async function translateWalkedElement(
   // if the walkId is not the same, return
   if (element.getAttribute(WALKED_ATTRIBUTE) !== walkId) return
 
+  const walkChild = (child: HTMLElement) =>
+    translateWalkedElement(child, walkId, config, toggle, pacer, shouldContinue, forceRetranslation)
+  const translateRun = (runNodes: ChildNode[], blockHint: boolean) =>
+    translateNodes(runNodes, walkId, toggle, config, blockHint, forceRetranslation)
+
   const promises: Promise<void>[] = []
 
   if (element.hasAttribute(PARAGRAPH_ATTRIBUTE)) {
@@ -92,9 +97,10 @@ export async function translateWalkedElement(
 
     const computedStyle = window.getComputedStyle(element)
     const isFlexParent = computedStyle.display.includes("flex")
+    const blockHint = !isFlexParent && hasBlockLayoutChild
 
     if (!hasBlockNodeChild) {
-      promises.push(translateNodes([element], walkId, toggle, config, false, forceRetranslation))
+      promises.push(translateRun([element], false))
     } else {
       // prevent children change during iteration
       const children = [...element.childNodes]
@@ -105,77 +111,25 @@ export async function translateWalkedElement(
           // changing wrapper layout. Natural block children and the combined
           // Node+Style shape produced by legacy force-block migration retain
           // the old group-level block wrapper hint.
-          promises.push(
-            translateNodes(
-              consecutiveInlineNodes,
-              walkId,
-              toggle,
-              config,
-              !isFlexParent && hasBlockLayoutChild,
-              forceRetranslation,
-            ),
-          )
+          promises.push(translateRun(consecutiveInlineNodes, blockHint))
           consecutiveInlineNodes = []
-          promises.push(
-            translateWalkedElement(
-              child,
-              walkId,
-              config,
-              toggle,
-              pacer,
-              shouldContinue,
-              forceRetranslation,
-            ),
-          )
+          promises.push(walkChild(child))
         } else {
           consecutiveInlineNodes.push(child)
         }
       }
 
       if (consecutiveInlineNodes.length) {
-        promises.push(
-          translateNodes(
-            consecutiveInlineNodes,
-            walkId,
-            toggle,
-            config,
-            !isFlexParent && hasBlockLayoutChild,
-            forceRetranslation,
-          ),
-        )
+        promises.push(translateRun(consecutiveInlineNodes, blockHint))
       }
     }
   } else {
     for (const child of element.childNodes) {
-      if (isHTMLElement(child)) {
-        promises.push(
-          translateWalkedElement(
-            child,
-            walkId,
-            config,
-            toggle,
-            pacer,
-            shouldContinue,
-            forceRetranslation,
-          ),
-        )
-      }
+      if (isHTMLElement(child)) promises.push(walkChild(child))
     }
     if (element.shadowRoot) {
       for (const child of element.shadowRoot.children) {
-        if (isHTMLElement(child)) {
-          promises.push(
-            translateWalkedElement(
-              child,
-              walkId,
-              config,
-              toggle,
-              pacer,
-              shouldContinue,
-              forceRetranslation,
-            ),
-          )
-        }
+        if (isHTMLElement(child)) promises.push(walkChild(child))
       }
     }
   }

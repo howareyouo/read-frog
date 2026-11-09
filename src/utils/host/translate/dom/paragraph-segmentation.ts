@@ -312,13 +312,20 @@ function boundaryAfterElement(element: HTMLElement): DOMBoundary | undefined {
   const parent = element.parentNode
   if (!parent) return undefined
 
-  const childNodes = parent.childNodes
-  for (let i = 0; i < childNodes.length; i += 1) {
-    if (childNodes[i] === element) {
-      return { container: parent, offset: i + 1 }
+  const index = childNodeIndexOf(parent, element)
+  return index === -1 ? undefined : { container: parent, offset: index + 1 }
+}
+
+function boundaryAfterElementOrLayoutEnd(
+  element: HTMLElement,
+  layoutSource: HTMLElement,
+): DOMBoundary {
+  return (
+    boundaryAfterElement(element) ?? {
+      container: layoutSource,
+      offset: layoutSource.childNodes.length,
     }
-  }
-  return undefined
+  )
 }
 
 /**
@@ -361,12 +368,7 @@ function boundaryAtStreamOffset(
       }
     }
 
-    return (
-      boundaryAfterElement(containingChunk.source) ?? {
-        container: layoutSource,
-        offset: layoutSource.childNodes.length,
-      }
-    )
+    return boundaryAfterElementOrLayoutEnd(containingChunk.source, layoutSource)
   }
 
   let precedingChunk: RawSourceChunk | undefined
@@ -384,12 +386,7 @@ function boundaryAtStreamOffset(
     return { container: precedingChunk.source, offset: precedingChunk.source.data.length }
   }
 
-  return (
-    boundaryAfterElement(precedingChunk.source) ?? {
-      container: layoutSource,
-      offset: layoutSource.childNodes.length,
-    }
-  )
+  return boundaryAfterElementOrLayoutEnd(precedingChunk.source, layoutSource)
 }
 
 function findProtectedBoundaryAncestor(
@@ -419,33 +416,16 @@ function liftEdgeBoundary(boundary: DOMBoundary, layoutSource: HTMLElement): DOM
   let current = boundary
 
   while (current.container !== layoutSource) {
-    if (isTextNode(current.container)) {
-      if (current.offset !== 0 && current.offset !== current.container.data.length) break
+    const container = current.container
+    const edgeOffset = isTextNode(container) ? container.data.length : container.childNodes.length
+    if (current.offset !== 0 && current.offset !== edgeOffset) break
 
-      const parent = current.container.parentNode
-      if (!parent) break
-      const index = childNodeIndexOf(parent, current.container)
-      if (index === -1) break
-
-      current = {
-        container: parent,
-        offset: index + (current.offset === current.container.data.length ? 1 : 0),
-      }
-      continue
-    }
-
-    const childCount = current.container.childNodes.length
-    if (current.offset !== 0 && current.offset !== childCount) break
-
-    const parent = current.container.parentNode
+    const parent = container.parentNode
     if (!parent) break
-    const index = childNodeIndexOf(parent, current.container)
+    const index = childNodeIndexOf(parent, container)
     if (index === -1) break
 
-    current = {
-      container: parent,
-      offset: index + (current.offset === childCount ? 1 : 0),
-    }
+    current = { container: parent, offset: index + (current.offset === edgeOffset ? 1 : 0) }
   }
 
   return current
@@ -652,22 +632,41 @@ function contributesNoText(node: ChildNode, config: Config): boolean {
   )
 }
 
+/**
+ * Every sibling from `startNode` through `endNode`, or null when `endNode` is
+ * not a following sibling: the range then does not map onto one contiguous run
+ * of children.
+ */
+export function childNodesBetween(startNode: ChildNode, endNode: ChildNode): ChildNode[] | null {
+  const nodes: ChildNode[] = []
+  for (let current: ChildNode | null = startNode; current; current = current.nextSibling) {
+    nodes.push(current)
+    if (current === endNode) return nodes
+  }
+  return null
+}
+
 function unitRangeNodes(
   startNode: ChildNode,
   endNode: ChildNode,
   config: Config,
 ): ChildNode[] | null {
-  const nodes: ChildNode[] = []
-  let current: ChildNode | null = startNode
-  while (current) {
-    if (contributesNoText(current, config)) return null
-    nodes.push(current)
-    if (current === endNode) return nodes
-    current = current.nextSibling
-  }
-  // endNode is not a following sibling of startNode: the unit does not map onto
-  // one contiguous run of children.
-  return null
+  const nodes = childNodesBetween(startNode, endNode)
+  if (!nodes) return null
+  return nodes.some((node) => contributesNoText(node, config)) ? null : nodes
+}
+
+/**
+ * The layout-source node an edge boundary points at: a top-level child by
+ * index, or a direct-child Text node that still needs a `splitText` at it.
+ */
+function layoutChildAt(
+  container: Node,
+  childIndex: number,
+  layoutSource: HTMLElement,
+): ChildNode | null {
+  if (container === layoutSource) return layoutSource.childNodes[childIndex] ?? null
+  return isTextNode(container) && container.parentNode === layoutSource ? container : null
 }
 
 /**
@@ -708,18 +707,8 @@ export function resolveVirtualParagraphUnitEdges(
     // Concrete node references, captured before any split: a later split only
     // inserts siblings, so a captured node stays valid while a child index
     // would silently shift.
-    const startNode =
-      start.container === layoutSource
-        ? (layoutSource.childNodes[start.offset] ?? null)
-        : isTextNode(start.container) && start.container.parentNode === layoutSource
-          ? start.container
-          : null
-    const endNode =
-      end.container === layoutSource
-        ? (layoutSource.childNodes[end.offset - 1] ?? null)
-        : isTextNode(end.container) && end.container.parentNode === layoutSource
-          ? end.container
-          : null
+    const startNode = layoutChildAt(start.container, start.offset, layoutSource)
+    const endNode = layoutChildAt(end.container, end.offset - 1, layoutSource)
     if (!startNode || !endNode) return null
 
     const nodes = unitRangeNodes(startNode, endNode, config)

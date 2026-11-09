@@ -71,7 +71,7 @@ export function translationMessage() {
   onMessage("getEnablePageTranslation", async (msg) => {
     const tabId = msg.data?.tabId ?? msg.sender?.tab?.id
     if (typeof tabId === "number") {
-      return await getTranslationState(tabId)
+      return await getPageTranslationEnabled(tabId)
     }
     logger.error("Invalid tabId in getEnablePageTranslation", msg)
     return false
@@ -188,11 +188,6 @@ export function translationMessage() {
       logger.error("tabId is not a number", msg)
     }
   })
-
-  // === Helper Functions ===
-  async function getTranslationState(tabId: number): Promise<boolean> {
-    return await getPageTranslationEnabled(tabId)
-  }
 
   // === Cleanup ===
   browser.tabs.onRemoved.addListener(async (tabId) => {

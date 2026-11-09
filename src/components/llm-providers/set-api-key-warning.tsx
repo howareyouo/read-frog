@@ -42,7 +42,7 @@ export function SetApiKeyWarning({
   const inRouterContext = useInRouterContext()
 
   const configs = providerConfigs ?? (providerConfig !== undefined ? [providerConfig] : [])
-  const missingKeyConfig = configs.find((config) => needsApiKeyWarning(config))
+  const missingKeyConfig = configs.find(needsApiKeyWarning)
 
   if (!missingKeyConfig) {
     return null

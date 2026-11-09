@@ -8,7 +8,7 @@ import { isNoTranslationSentinel } from "@/utils/constants/prompt"
 import { detectLanguage } from "@/utils/content/language"
 import { i18n } from "@/utils/i18n"
 import { logger } from "@/utils/logger"
-import type { SerializableProviderRef, UnwrappedProviderRef } from "@/utils/providers/provider-ref"
+import type { UnwrappedProviderRef } from "@/utils/providers/provider-ref"
 import { serializeProviderRef } from "@/utils/providers/provider-ref"
 import { resolveProviderRefForCapability } from "@/utils/providers/provider-registry"
 import { TranslationCancelledError } from "@/utils/request/cancellation"
@@ -221,7 +221,7 @@ export function validateTranslationConfigAndToast(
     provider.kind === "local" &&
     isAPIProviderConfig(provider.config) &&
     !provider.config.apiKey?.trim() &&
-    !["deeplx"].includes(provider.config.provider)
+    provider.config.provider !== "deeplx"
   ) {
     toastManager.add({ type: "error", title: i18n.t("noAPIKeyConfig.warning") })
     logger.info("validateTranslationConfig: returning false (no API key)")

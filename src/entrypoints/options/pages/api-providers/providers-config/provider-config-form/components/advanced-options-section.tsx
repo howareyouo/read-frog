@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { useContext, useState } from "react"
+import { useState } from "react"
 import { Icon } from "@/components/icons/icon"
 import {
   Collapsible,

@@ -60,14 +60,11 @@ export function extractTextContent(node: TransNode, config: Config): string {
     return ""
   }
 
-  const childNodes = [...node.childNodes]
-  return childNodes.reduce((text: string, child: Node): string => {
-    // TODO: support SVGElement in the future
-    if (isTextNode(child) || isHTMLElement(child)) {
-      return text + extractTextContent(child, config)
-    }
-    return text
-  }, "")
+  // TODO: support SVGElement in the future
+  return [...node.childNodes]
+    .filter((child): child is TransNode => isTextNode(child) || isHTMLElement(child))
+    .map((child) => extractTextContent(child, config))
+    .join("")
 }
 
 export interface WalkResult {
@@ -333,16 +330,13 @@ export function canSplitGiantWithoutStrandingOwnText(element: HTMLElement): bool
     // nodeType directly, matching walkNode above — this predicate runs inside
     // the observation gate, where the filter module may be stubbed out.
     if (child.nodeType === Node.TEXT_NODE) {
-      if (!hasOwnProse && OWN_PROSE_RE.test(child.textContent ?? "")) {
-        hasOwnProse = true
-      }
-      continue
-    }
-    if (!hasBlockChild && isHTMLElement(child) && child.hasAttribute(BLOCK_ATTRIBUTE)) {
+      if (OWN_PROSE_RE.test(child.textContent ?? "")) hasOwnProse = true
+    } else if (isHTMLElement(child) && child.hasAttribute(BLOCK_ATTRIBUTE)) {
       hasBlockChild = true
     }
+
     if (hasOwnProse && hasBlockChild) return false
   }
 
-  return !(hasOwnProse && hasBlockChild)
+  return true
 }

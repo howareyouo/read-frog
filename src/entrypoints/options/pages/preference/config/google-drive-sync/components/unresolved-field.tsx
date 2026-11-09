@@ -20,35 +20,18 @@ export function ConflictField({ pathKey, indent }: ConflictFieldProps) {
 
   const fieldKey = conflict.path.at(-1) ?? ""
   const showFieldKey = isMeaningfulFieldKey(fieldKey)
+  const containerStyle = STYLE_MAP[resolution ?? "unresolved"]
 
   // Determine the type of change
   const localChanged = !dequal(conflict.localValue, conflict.baseValue)
   const remoteChanged = !dequal(conflict.remoteValue, conflict.baseValue)
   const bothChanged = localChanged && remoteChanged
 
-  // Select appropriate container style
-  const getContainerStyle = () => {
-    if (resolution) return STYLE_MAP[resolution]
-    return STYLE_MAP.unresolved
-  }
-  const containerStyle = getContainerStyle()
-
-  // Get the appropriate icon and label
-  const getIconAndLabel = () => {
-    const label = bothChanged
-      ? i18n.t("options.preference.config.googleDrive.unresolved.bothChanged")
-      : localChanged
-        ? i18n.t("options.preference.config.googleDrive.unresolved.localChanged")
-        : i18n.t("options.preference.config.googleDrive.unresolved.remoteChanged")
-
-    return {
-      icon: "tabler:git-merge",
-      iconClass: "text-orange-500 dark:text-orange-400",
-      label,
-      labelClass: "text-orange-600 dark:text-orange-300 font-semibold",
-    }
-  }
-  const { icon, iconClass, label, labelClass } = getIconAndLabel()
+  const label = bothChanged
+    ? i18n.t("options.preference.config.googleDrive.unresolved.bothChanged")
+    : localChanged
+      ? i18n.t("options.preference.config.googleDrive.unresolved.localChanged")
+      : i18n.t("options.preference.config.googleDrive.unresolved.remoteChanged")
 
   const options = [
     { type: "local" as const, value: conflict.localValue, onClick: selectLocal },
@@ -61,8 +44,11 @@ export function ConflictField({ pathKey, indent }: ConflictFieldProps) {
       style={{ "--indent": `${indent}px` } as CSSProperties}
     >
       <div className="flex h-8 items-center py-1 ps-(--indent)">
-        <Icon icon={icon} className={cn("mr-2 size-4 shrink-0", iconClass)} />
-        <span className={cn("text-xs", labelClass)}>{label}</span>
+        <Icon
+          icon="tabler:git-merge"
+          className="mr-2 size-4 shrink-0 text-orange-500 dark:text-orange-400"
+        />
+        <span className="text-xs text-orange-600 font-semibold dark:text-orange-300">{label}</span>
         {resolution && (
           <Button
             size="sm"

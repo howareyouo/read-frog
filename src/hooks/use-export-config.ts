@@ -15,11 +15,7 @@ interface UseExportConfigOptions {
 export function useExportConfig({ config, schemaVersion }: UseExportConfigOptions) {
   return useMutation({
     mutationFn: async (includeApiKeys: boolean) => {
-      let exportConfig = config
-
-      if (!includeApiKeys) {
-        exportConfig = getObjectWithoutAPIKeys(config)
-      }
+      const exportConfig = includeApiKeys ? config : getObjectWithoutAPIKeys(config)
 
       const json = JSON.stringify(
         {

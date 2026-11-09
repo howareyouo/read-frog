@@ -101,11 +101,7 @@ export class TitleTranslator {
 
     const currentTitle = document.title || ""
 
-    if (currentTitle === this.lastSourceTitle) {
-      return
-    }
-
-    if (currentTitle === this.lastAppliedTranslatedTitle) {
+    if (currentTitle === this.lastSourceTitle || currentTitle === this.lastAppliedTranslatedTitle) {
       return
     }
 

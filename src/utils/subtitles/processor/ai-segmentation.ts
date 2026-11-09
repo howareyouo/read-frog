@@ -38,37 +38,26 @@ export function parseSimplifiedVttToFragments(vtt: string): SubtitlesFragment[] 
   const lines = vtt.trim().split("\n")
 
   let lineIndex = 0
-  // Skip WEBVTT header
-  while (lineIndex < lines.length && !lines[lineIndex]!.includes(CUE_SEPARATOR)) {
-    lineIndex++
-  }
-
   while (lineIndex < lines.length) {
-    const line = lines[lineIndex]!.trim()
-    const cue = parseCueTimestampLine(line)
+    // Any non-cue line — the WEBVTT header, a blank line, an index number — is skipped.
+    const cue = parseCueTimestampLine(lines[lineIndex]!.trim())
+    lineIndex++
+    if (!cue) continue
 
-    if (cue) {
-      // Collect text lines
-      const textLines: string[] = []
+    const textLines: string[] = []
+    while (lineIndex < lines.length) {
+      const textLine = lines[lineIndex]!.trim()
+      if (!textLine || textLine.includes(CUE_SEPARATOR)) break
+      textLines.push(textLine)
       lineIndex++
-      while (
-        lineIndex < lines.length &&
-        lines[lineIndex]!.trim() !== "" &&
-        !lines[lineIndex]!.includes(CUE_SEPARATOR)
-      ) {
-        textLines.push(lines[lineIndex]!.trim())
-        lineIndex++
-      }
+    }
 
-      if (textLines.length > 0) {
-        fragments.push({
-          text: textLines.join("\n"),
-          start: cue.start,
-          end: cue.end,
-        })
-      }
-    } else {
-      lineIndex++
+    if (textLines.length > 0) {
+      fragments.push({
+        text: textLines.join("\n"),
+        start: cue.start,
+        end: cue.end,
+      })
     }
   }
 

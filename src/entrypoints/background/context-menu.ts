@@ -111,15 +111,13 @@ async function updateContextMenuItems(config: Config) {
       contexts: ["selection"],
     })
 
-    if (enabledCustomActions.length > 0) {
-      enabledCustomActions.forEach((action) => {
-        browser.contextMenus.create({
-          id: getSelectionCustomActionMenuId(action.id),
-          title: action.name,
-          contexts: ["selection"],
-        })
+    enabledCustomActions.forEach((action) => {
+      browser.contextMenus.create({
+        id: getSelectionCustomActionMenuId(action.id),
+        title: action.name,
+        contexts: ["selection"],
       })
-    }
+    })
   }
 
   // Update translate menu title for current tab
@@ -210,23 +208,33 @@ async function handleTranslateClick(tabId: number, tabUrl?: string) {
   await updateTranslateMenuTitle(tabId, newState)
 }
 
+function resolveSelectionMessage(info: Browser.contextMenus.OnClickData, tabId: number) {
+  const selectionText = info.selectionText?.trim()
+  if (!selectionText) {
+    return undefined
+  }
+
+  return {
+    selectionText,
+    target: typeof info.frameId === "number" ? { tabId, frameId: info.frameId } : tabId,
+  }
+}
+
 async function handleSelectionTranslateClick(
   info: Browser.contextMenus.OnClickData,
   tabId: number,
 ) {
-  const selectionText = info.selectionText?.trim()
-  if (!selectionText) {
+  const selection = resolveSelectionMessage(info, tabId)
+  if (!selection) {
     return
   }
-
-  const target = typeof info.frameId === "number" ? { tabId, frameId: info.frameId } : tabId
 
   void sendMessage(
     "openSelectionTranslationFromContextMenu",
     {
-      selectionText,
+      selectionText: selection.selectionText,
     },
-    target,
+    selection.target,
   )
 }
 
@@ -235,19 +243,17 @@ async function handleSelectionCustomActionClick(
   tabId: number,
   actionId: string,
 ) {
-  const selectionText = info.selectionText?.trim()
-  if (!selectionText) {
+  const selection = resolveSelectionMessage(info, tabId)
+  if (!selection) {
     return
   }
-
-  const target = typeof info.frameId === "number" ? { tabId, frameId: info.frameId } : tabId
 
   void sendMessage(
     "openSelectionCustomActionFromContextMenu",
     {
       actionId,
-      selectionText,
+      selectionText: selection.selectionText,
     },
-    target,
+    selection.target,
   )
 }

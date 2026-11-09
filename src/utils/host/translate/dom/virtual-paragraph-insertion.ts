@@ -3,7 +3,7 @@ import { isTextNode } from "../../dom/filter"
 import type { TextSplitRecord } from "../core/translation-state"
 import { markExtensionDrivenCharacterData } from "../core/translation-state"
 import type { VirtualParagraphPlan, VirtualParagraphUnit } from "./paragraph-segmentation"
-import { resolveVirtualParagraphUnitEdges } from "./paragraph-segmentation"
+import { childNodesBetween, resolveVirtualParagraphUnitEdges } from "./paragraph-segmentation"
 
 export interface VirtualParagraphWrapperEntry {
   unit: VirtualParagraphUnit
@@ -182,14 +182,8 @@ export function materializeVirtualParagraphUnitRuns(
 
   const runs: VirtualParagraphUnitRun[] = []
   for (const { unit, first, last } of bounds) {
-    const nodes: ChildNode[] = []
-    let current: ChildNode | null = first
-    while (current) {
-      nodes.push(current)
-      if (current === last) break
-      current = current.nextSibling
-    }
-    if (nodes.at(-1) !== last) return null
+    const nodes = childNodesBetween(first, last)
+    if (!nodes) return null
     runs.push({ unit, nodes })
   }
 

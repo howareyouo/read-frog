@@ -1,5 +1,5 @@
 import { useAtomValue } from "jotai"
-import { useContext, useMemo } from "react"
+import { useMemo } from "react"
 import { HelpTooltip } from "@/components/help-tooltip"
 import { FeatureProviderSelectorList } from "@/components/llm-providers/feature-provider-selector-list"
 import { useTheme } from "@/components/providers/theme-provider"
@@ -19,25 +19,19 @@ import { getSelectableProvidersForCapability } from "@/utils/providers/provider-
 
 const VISIBLE_PROVIDER_COUNT = 5
 
-interface SelectedProviderSlot {
-  provider: ProviderSelectorOption
-}
-
 function getSelectedProviderOptions(
   config: Config,
   providersConfig: ProvidersConfig,
-): SelectedProviderSlot[] {
-  const selectedProviders: SelectedProviderSlot[] = []
+): ProviderSelectorOption[] {
+  const selectedProviders: ProviderSelectorOption[] = []
 
   const addProvider = (capability: ProviderCapability, providerId: string) => {
     const selectedProvider = getSelectableProvidersForCapability(capability, providersConfig).find(
       (providerOption) => providerOption.id === providerId,
     )
-    if (!selectedProvider) {
-      return
+    if (selectedProvider) {
+      selectedProviders.push(selectedProvider)
     }
-
-    selectedProviders.push({ provider: selectedProvider })
   }
 
   for (const featureKey of FEATURE_KEYS) {
@@ -58,15 +52,15 @@ function getSelectedProviderOptions(
   return selectedProviders
 }
 
-function ProviderAvatarSummary({ slots }: { slots: SelectedProviderSlot[] }) {
+function ProviderAvatarSummary({ providers }: { providers: ProviderSelectorOption[] }) {
   const { theme } = useTheme()
-  const visibleSlots = slots.slice(0, VISIBLE_PROVIDER_COUNT)
-  const remainingCount = slots.length - visibleSlots.length
+  const visibleProviders = providers.slice(0, VISIBLE_PROVIDER_COUNT)
+  const remainingCount = providers.length - visibleProviders.length
   const providerKeyCounts = new Map<string, number>()
 
   return (
     <AvatarGroup>
-      {visibleSlots.map(({ provider }) => {
+      {visibleProviders.map((provider) => {
         const name = getProviderName(provider)
         const providerKeyCount = providerKeyCounts.get(provider.id) ?? 0
         providerKeyCounts.set(provider.id, providerKeyCount + 1)
@@ -111,7 +105,7 @@ export default function ProvidersField() {
             <Button type="button" variant="ghost" aria-label={i18n.t("popup.providers.open")} />
           }
         >
-          <ProviderAvatarSummary slots={selectedProviders} />
+          <ProviderAvatarSummary providers={selectedProviders} />
         </DrawerTrigger>
       </div>
       <DrawerContent>

@@ -23,9 +23,13 @@ function detectOS(): OS {
   return "Unknown"
 }
 
+const HOTKEY_PLATFORM_BY_OS: Partial<Record<OS, "mac" | "windows" | "linux">> = {
+  MacOS: "mac",
+  Windows: "windows",
+}
+
 function getHotkeyPlatform() {
-  const os = detectOS()
-  return os === "MacOS" ? "mac" : os === "Windows" ? "windows" : "linux"
+  return HOTKEY_PLATFORM_BY_OS[detectOS()] ?? "linux"
 }
 
 export function formatHotkeyParts(hotkey: string): string[] {

@@ -1,5 +1,5 @@
 import { useAtom } from "jotai"
-import { useContext, useState } from "react"
+import { useState } from "react"
 import { Input } from "@/components/ui/base-ui/input"
 import { Switch } from "@/components/ui/base-ui/switch"
 import { toastManager } from "@/components/ui/base-ui/toast"
@@ -10,6 +10,10 @@ import { ConfigSection } from "../../../components/config-section"
 
 const MIN_THRESHOLD = 100
 const MAX_THRESHOLD = 1000
+
+function isThresholdInRange(value: number) {
+  return value >= MIN_THRESHOLD && value <= MAX_THRESHOLD
+}
 
 /**
  * Whether the feature runs, and how quickly the three space presses have to land. The keys
@@ -77,13 +81,13 @@ function ThresholdInput({ value, onValue }: { value: number; onValue: (value: nu
         const rawValue = e.target.value
         setDraft(rawValue)
         const nextValue = Number(rawValue)
-        if (rawValue !== "" && nextValue >= MIN_THRESHOLD && nextValue <= MAX_THRESHOLD) {
+        if (rawValue !== "" && isThresholdInRange(nextValue)) {
           onValue(nextValue)
         }
       }}
       onBlur={() => {
         const nextValue = Number(draft)
-        if (draft !== "" && nextValue >= MIN_THRESHOLD && nextValue <= MAX_THRESHOLD) {
+        if (draft !== "" && isThresholdInRange(nextValue)) {
           // Drops the leading zeros a typed number can carry: 0300 → 300
           setDraft(String(nextValue))
           return

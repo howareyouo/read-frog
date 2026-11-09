@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { useContext, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import themeCSS from "@/assets/styles/subtitles.css?inline"
 import { SUBTITLES_THEME } from "@/utils/constants/subtitles"

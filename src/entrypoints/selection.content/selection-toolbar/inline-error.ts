@@ -8,7 +8,7 @@ export interface SelectionToolbarInlineError {
 }
 
 export type SelectionToolbarErrorKind = "translate" | "customAction"
-type SelectionToolbarPrecheckErrorCode =
+export type SelectionToolbarPrecheckErrorCode =
   | "actionUnavailable"
   | "missingSelection"
   | "providerDisabled"

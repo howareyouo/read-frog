@@ -17,7 +17,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { useContext, useState } from "react"
+import { useState } from "react"
 import { cn } from "@/utils/styles/utils"
 
 export function SortableList<T extends { id: string }>({

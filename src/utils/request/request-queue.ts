@@ -51,7 +51,7 @@ interface QueueOptions {
 }
 
 export class RequestQueue {
-  private waitingQueue: BinaryHeapPQ<QueuedRequestTask>
+  private waitingQueue = new BinaryHeapPQ<QueuedRequestTask>()
   private waitingTasks = new Map<string, QueuedRequestTask>()
   private executingTasks = new Map<string, QueuedRequestTask>()
   private nextScheduleTimer: NodeJS.Timeout | null = null
@@ -73,7 +73,6 @@ export class RequestQueue {
     this.retryPolicy = options.retryPolicy ?? defaultRequestRetryPolicy
     this.bucketTokens = options.capacity
     this.lastRefill = Date.now()
-    this.waitingQueue = new BinaryHeapPQ<QueuedRequestTask>()
   }
 
   enqueue<T>(
@@ -189,11 +188,7 @@ export class RequestQueue {
     this.refillTokens()
     const now = Date.now()
     const pauseDelayMs = Math.max(0, this.pausedUntil - now)
-    const tokensNeeded = this.waitingQueue.size() + 1
-    const tokenDelayMs =
-      this.bucketTokens >= tokensNeeded
-        ? 0
-        : Math.ceil(((tokensNeeded - this.bucketTokens) / this.options.rate) * 1000)
+    const tokenDelayMs = this.msUntilTokens(this.waitingQueue.size() + 1)
     return Math.max(pauseDelayMs, tokenDelayMs)
   }
 
@@ -231,20 +226,19 @@ export class RequestQueue {
       }
     }
 
-    if (this.waitingQueue.size() > 0) {
-      const nextTask = this.waitingQueue.peek()
-      if (nextTask) {
-        const now = Date.now()
-        const delayUntilScheduled = Math.max(0, nextTask.scheduleAt - now)
-        const msUntilNextToken =
-          this.bucketTokens >= 1
-            ? 0
-            : Math.ceil(((1 - this.bucketTokens) / this.options.rate) * 1000)
-        const delay = Math.max(delayUntilScheduled, msUntilNextToken)
+    const nextTask = this.waitingQueue.peek()
+    if (!nextTask) return
 
-        this.armScheduleTimer(delay)
-      }
-    }
+    const now = Date.now()
+    const delayUntilScheduled = Math.max(0, nextTask.scheduleAt - now)
+    const delay = Math.max(delayUntilScheduled, this.msUntilTokens(1))
+
+    this.armScheduleTimer(delay)
+  }
+
+  private msUntilTokens(neededTokens: number): number {
+    if (this.bucketTokens >= neededTokens) return 0
+    return Math.ceil(((neededTokens - this.bucketTokens) / this.options.rate) * 1000)
   }
 
   private clearScheduleTimer() {
@@ -284,24 +278,12 @@ export class RequestQueue {
       // in-flight attempt on timeout so a retry never runs concurrently with it
       const result = await Promise.race([task.thunk(abortController.signal), timeoutPromise])
 
-      // Clear timeout if task completed successfully
-      if (timeoutId) {
-        clearTimeout(timeoutId)
-        timeoutId = null
-      }
-
       // Any completed request proves the provider recovered from rate limiting.
       this.consecutiveRateLimits = 0
       if (!task.drained) {
         task.resolve(result)
       }
     } catch (error) {
-      // Clear timeout if it hasn't fired yet
-      if (timeoutId) {
-        clearTimeout(timeoutId)
-        timeoutId = null
-      }
-
       if (task.drained) {
         return
       }
@@ -316,17 +298,10 @@ export class RequestQueue {
         consecutiveRateLimits: this.consecutiveRateLimits,
       })
 
-      // Check if we should retry
       if (decision.action === "retry") {
         task.retryCount++
-        // Schedule retry
-        const retryAt = now + decision.delayMs
-        task.scheduleAt = retryAt
-
-        // Move task back to waiting queue for retry
-        this.waitingTasks.set(task.hash, task)
-        this.waitingQueue.push(task, this.effectivePriority(task))
-        this.schedule()
+        task.scheduleAt = now + decision.delayMs
+        this.requeueTask(task)
       } else if (decision.action === "pause-and-retry") {
         // Rate limited: pause dispatching and re-enqueue the task instead of
         // draining the backlog. Count one pause per pause WINDOW, not per
@@ -344,9 +319,7 @@ export class RequestQueue {
         this.lastRefill = now
         task.rateLimitRetryCount++
         task.scheduleAt = this.pausedUntil
-        this.waitingTasks.set(task.hash, task)
-        this.waitingQueue.push(task, this.effectivePriority(task))
-        this.schedule()
+        this.requeueTask(task)
       } else {
         // Max retries exceeded, reject the promise
         if (decision.failQueue) {
@@ -372,12 +345,14 @@ export class RequestQueue {
     }
   }
 
+  private requeueTask(task: QueuedRequestTask) {
+    this.waitingTasks.set(task.hash, task)
+    this.waitingQueue.push(task, this.effectivePriority(task))
+    this.schedule()
+  }
+
   private duplicateTask(hash: string) {
-    const duplicateTask = this.waitingTasks.get(hash) ?? this.executingTasks.get(hash)
-    if (duplicateTask) {
-      return duplicateTask
-    }
-    return undefined
+    return this.waitingTasks.get(hash) ?? this.executingTasks.get(hash)
   }
 
   /**
@@ -393,10 +368,7 @@ export class RequestQueue {
     // A fresh user retry after this mass-fail gets a fresh pause budget, but
     // pausedUntil is kept: new enqueues still respect the provider's cooldown.
     this.consecutiveRateLimits = 0
-    if (this.nextScheduleTimer) {
-      clearTimeout(this.nextScheduleTimer)
-      this.nextScheduleTimer = null
-    }
+    this.clearScheduleTimer()
 
     for (const task of this.waitingTasks.values()) {
       this.rejectDrainedTask(task, error)

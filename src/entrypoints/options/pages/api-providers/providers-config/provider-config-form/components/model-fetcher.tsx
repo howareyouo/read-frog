@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { useSetAtom, useStore } from "jotai"
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { Icon } from "@/components/icons/icon"
 import LoadingDots from "@/components/loading-dots"
 import { Button } from "@/components/ui/base-ui/button"
@@ -69,6 +69,40 @@ async function runWithConcurrency<T>(
     }
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+}
+
+/**
+ * The picker's standalone control: the fetch / retry / empty-list button, and
+ * the refresh button once a list exists. Every state keeps it full-width by
+ * default — the control sits on its own line in a column flex container, so it
+ * stretches to the form column and never jumps between narrow and wide.
+ */
+function FetchModelsButton({
+  icon,
+  label,
+  onClick,
+  disabled,
+  className = "w-full",
+}: {
+  icon: ReactNode
+  label: string
+  onClick?: () => void
+  disabled?: boolean
+  className?: string
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="xs"
+      className={className}
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {icon}
+      {label}
+    </Button>
+  )
 }
 
 /**
@@ -203,6 +237,10 @@ export function ModelFetcher({
     })
   }, [patchUiState, providerConfig.id, search, onlySelected, batchResults])
 
+  // No endpoint or no key means nothing can be fetched or probed, so every
+  // control below is inert until both exist.
+  const isDisabled = disabled || !connectionURL || !activeKey
+
   const toggleModel = (model: string) => {
     onToggleFavorite(model, !favoritedModels.includes(model))
   }
@@ -244,52 +282,39 @@ export function ModelFetcher({
     return null
   }
 
-  const isDisabled = disabled || !connectionURL || !activeKey
-
   // Idle state - show fetch button — unless a cached snapshot was restored,
-  // in which case the picker falls straight through to the list below. Every
-  // state keeps the button full-width: the fetch control sits on its own line
-  // in a column flex container, so it stretches to the form column and never
-  // jumps between narrow and wide.
+  // in which case the picker falls straight through to the list below.
   if (mutation.isIdle && !restored) {
     return (
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        className="w-full"
+      <FetchModelsButton
+        icon={<Icon icon="tabler:list-search" className="size-3.5" />}
+        label={i18n.t("options.apiProviders.form.models.fetchModels")}
         onClick={() => handleFetch()}
         disabled={isDisabled}
-      >
-        <Icon icon="tabler:list-search" className="size-3.5" />
-        {i18n.t("options.apiProviders.form.models.fetchModels")}
-      </Button>
+      />
     )
   }
 
   // Loading state
   if (mutation.isPending) {
     return (
-      <Button type="button" variant="outline" size="xs" className="w-full" disabled>
-        <LoadingDots className="scale-75" />
-        {i18n.t("options.apiProviders.form.models.fetchModels")}
-      </Button>
+      <FetchModelsButton
+        icon={<LoadingDots className="scale-75" />}
+        label={i18n.t("options.apiProviders.form.models.fetchModels")}
+        disabled
+      />
     )
   }
 
   // Error state - show error button with retry option
   if (mutation.isError) {
     return (
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        onClick={() => handleFetch()}
+      <FetchModelsButton
         className="w-full text-red-500 hover:text-red-500"
-      >
-        <Icon icon="tabler:alert-circle" className="size-3.5" />
-        {i18n.t("options.apiProviders.form.models.clickToRetry")}
-      </Button>
+        icon={<Icon icon="tabler:alert-circle" className="size-3.5" />}
+        label={i18n.t("options.apiProviders.form.models.clickToRetry")}
+        onClick={() => handleFetch()}
+      />
     )
   }
 
@@ -314,34 +339,25 @@ export function ModelFetcher({
 
   if (models.length === 0) {
     return (
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        className="w-full"
+      <FetchModelsButton
+        icon={<Icon icon="tabler:list" className="size-3.5" />}
+        label={i18n.t("options.apiProviders.form.models.noModels")}
         onClick={() => handleFetch()}
         disabled={isDisabled}
-      >
-        <Icon icon="tabler:list" className="size-3.5" />
-        {i18n.t("options.apiProviders.form.models.noModels")}
-      </Button>
+      />
     )
   }
 
   return (
     <div className="flex h-[499px] flex-col gap-2">
       <div className="flex items-center gap-1.5">
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
+        <FetchModelsButton
           className="w-fit shrink-0"
+          icon={<Icon icon="tabler:refresh" className="size-3.5" />}
+          label={i18n.t("options.apiProviders.form.models.fetchModels")}
           onClick={() => handleFetch()}
           disabled={isDisabled}
-        >
-          <Icon icon="tabler:refresh" className="size-3.5" />
-          {i18n.t("options.apiProviders.form.models.fetchModels")}
-        </Button>
+        />
         <Input
           type="search"
           value={search}

@@ -1,5 +1,5 @@
 import { IconChevronDown } from "@tabler/icons-react"
-import { useContext, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ThinkingIcon } from "@/components/icons/thinking-icon"
 import {
   Collapsible,
@@ -81,15 +81,17 @@ export function Thinking({ status, content, defaultExpanded = false, className }
     }
   }
 
+  const statusBadge = (
+    <span className="flex min-w-0 items-center gap-2">
+      <ThinkingIcon animated={isThinking} className={thinkingIconClassName} />
+      <span className={statusLabelClassName}>{statusLabel}</span>
+    </span>
+  )
+
   if (!hasContent) {
     return (
       <div className={containerClassName}>
-        <div className={triggerClassName}>
-          <span className="flex min-w-0 items-center gap-2">
-            <ThinkingIcon animated={isThinking} className={thinkingIconClassName} />
-            <span className={statusLabelClassName}>{statusLabel}</span>
-          </span>
-        </div>
+        <div className={triggerClassName}>{statusBadge}</div>
       </div>
     )
   }
@@ -100,10 +102,7 @@ export function Thinking({ status, content, defaultExpanded = false, className }
         className={triggerClassName}
         aria-label={open ? i18n.t("thinking.collapse") : i18n.t("thinking.expand")}
       >
-        <span className="flex min-w-0 items-center gap-2">
-          <ThinkingIcon animated={isThinking} className={thinkingIconClassName} />
-          <span className={statusLabelClassName}>{statusLabel}</span>
-        </span>
+        {statusBadge}
         <IconChevronDown
           className={cn(
             "size-3.5 shrink-0 transition-transform duration-200",

@@ -59,7 +59,7 @@ export const baseOpenAICompatibleLLMProviderConfigSchema = baseAPIProviderConfig
 // stored by older versions. They speak the same OpenAI-compatible protocol, so
 // downgrading keeps them working verbatim — baseURL, model and keys survive —
 // instead of failing validation and resetting the whole config.
-const LEGACY_HOSTED_LLM_PROVIDER_TYPES = [
+const LEGACY_HOSTED_LLM_PROVIDER_TYPES: readonly string[] = [
   "jalapenocloud",
   "atlascloud",
   "openrouter",
@@ -67,7 +67,7 @@ const LEGACY_HOSTED_LLM_PROVIDER_TYPES = [
   "siliconflow",
   "tensdaq",
   "volcengine",
-] as const
+]
 
 function downgradeLegacyHostedProviders(providers: unknown): unknown[] {
   if (!Array.isArray(providers)) {
@@ -75,17 +75,16 @@ function downgradeLegacyHostedProviders(providers: unknown): unknown[] {
   }
 
   return providers.map((providerConfig) => {
-    if (
-      providerConfig &&
-      typeof providerConfig === "object" &&
-      LEGACY_HOSTED_LLM_PROVIDER_TYPES.includes(
-        (providerConfig as { provider?: unknown }).provider as never,
-      )
-    ) {
-      return { ...providerConfig, provider: "openai-compatible" }
+    if (!providerConfig || typeof providerConfig !== "object") {
+      return providerConfig
     }
 
-    return providerConfig
+    const { provider } = providerConfig as { provider?: unknown }
+    if (typeof provider !== "string" || !LEGACY_HOSTED_LLM_PROVIDER_TYPES.includes(provider)) {
+      return providerConfig
+    }
+
+    return { ...providerConfig, provider: "openai-compatible" }
   })
 }
 
@@ -126,32 +125,33 @@ export const apiProviderConfigItemSchema = z.discriminatedUnion(
 )
 export const providerConfigItemSchema = z.discriminatedUnion("provider", providerConfigSchemaList)
 
+function addDuplicateProviderIssues(ctx: z.RefinementCtx, field: "id" | "name", values: string[]) {
+  const seen = new Set<string>()
+  values.forEach((value, index) => {
+    if (seen.has(value)) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Duplicate provider ${field} "${value}"`,
+        path: [index, field],
+      })
+    }
+    seen.add(value)
+  })
+}
+
 export const providersConfigSchema = z
   .preprocess(downgradeLegacyHostedProviders, z.array(providerConfigItemSchema))
   .superRefine((providers, ctx) => {
-    const idSet = new Set<string>()
-    providers.forEach((provider, index) => {
-      if (idSet.has(provider.id)) {
-        ctx.addIssue({
-          code: "custom",
-          message: `Duplicate provider id "${provider.id}"`,
-          path: [index, "id"],
-        })
-      }
-      idSet.add(provider.id)
-    })
-
-    const nameSet = new Set<string>()
-    providers.forEach((provider, index) => {
-      if (nameSet.has(provider.name)) {
-        ctx.addIssue({
-          code: "custom",
-          message: `Duplicate provider name "${provider.name}"`,
-          path: [index, "name"],
-        })
-      }
-      nameSet.add(provider.name)
-    })
+    addDuplicateProviderIssues(
+      ctx,
+      "id",
+      providers.map((provider) => provider.id),
+    )
+    addDuplicateProviderIssues(
+      ctx,
+      "name",
+      providers.map((provider) => provider.name),
+    )
   })
 export type ProvidersConfig = z.infer<typeof providersConfigSchema>
 export type ProviderConfig = ProvidersConfig[number]

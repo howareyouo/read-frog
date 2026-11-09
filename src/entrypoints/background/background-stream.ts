@@ -154,6 +154,15 @@ function createStreamPortHandler<TSerializablePayload, TResponse>(
       }
     }
 
+    const disconnectQuietly = () => {
+      try {
+        port.disconnect()
+      } catch {
+        // The port may already be closed due to a race with onDisconnect.
+        // This is expected during cleanup and safe to ignore.
+      }
+    }
+
     disconnectListener = () => {
       abortController.abort(createStreamAbortError("stream port disconnected"))
       cleanup()
@@ -182,12 +191,7 @@ function createStreamPortHandler<TSerializablePayload, TResponse>(
         }
 
         cleanup()
-        try {
-          port.disconnect()
-        } catch {
-          // The port may already be closed due to a race with onDisconnect.
-          // This is expected during cleanup and safe to ignore.
-        }
+        disconnectQuietly()
         return
       }
 
@@ -228,12 +232,7 @@ function createStreamPortHandler<TSerializablePayload, TResponse>(
         safePost({ type: "error", error: { message: extractAISDKErrorMessage(finalError) } })
       } finally {
         cleanup()
-        try {
-          port.disconnect()
-        } catch {
-          // The port may already be closed due to a race with onDisconnect.
-          // This is expected during cleanup and safe to ignore.
-        }
+        disconnectQuietly()
       }
     }
 

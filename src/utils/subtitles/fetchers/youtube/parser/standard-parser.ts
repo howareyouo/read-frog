@@ -7,35 +7,26 @@ import type { YoutubeTimedText } from "../types"
  */
 export function parseStandardSubtitles(events: YoutubeTimedText[] = []): SubtitlesFragment[] {
   const segments: SubtitlesFragment[] = []
-  let buffer: SubtitlesFragment | null = null
 
-  events.forEach(({ segs = [], tStartMs, dDurationMs = 0 }) => {
+  for (const { segs = [], tStartMs, dDurationMs = 0 } of events) {
     segs.forEach(({ utf8, tOffsetMs = 0 }, segIndex) => {
-      const text = cleanCueText(utf8)
-      const start = tStartMs + tOffsetMs
-
-      if (buffer) {
-        if (!buffer.end || buffer.end > start) {
-          buffer.end = start
-        }
-        segments.push(buffer)
-        buffer = null
-      }
-
-      buffer = {
-        text,
-        start,
-        end: 0,
-      }
-
-      if (segIndex === segs.length - 1) {
-        buffer.end = tStartMs + dDurationMs
-      }
+      segments.push({
+        text: cleanCueText(utf8),
+        start: tStartMs + tOffsetMs,
+        // 0 marks "runs until the next seg starts".
+        end: segIndex === segs.length - 1 ? tStartMs + dDurationMs : 0,
+      })
     })
-  })
-
-  if (buffer) {
-    segments.push(buffer)
   }
+
+  // A cue never overlaps the one after it.
+  for (const [index, segment] of segments.entries()) {
+    const next = segments[index + 1]
+    if (!next) break
+    if (!segment.end || segment.end > next.start) {
+      segment.end = next.start
+    }
+  }
+
   return segments
 }

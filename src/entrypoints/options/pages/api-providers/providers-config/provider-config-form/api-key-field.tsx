@@ -53,6 +53,21 @@ function APIKeyInput({
   )
 }
 
+/** Remove control for one key row; the row it belongs to is identified by its `onClick`. */
+function RemoveKeyButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="destructive"
+      size="icon-xs"
+      aria-label={i18n.t("options.apiProviders.apiKey.removeKey")}
+      onClick={onClick}
+    >
+      <IconX className="size-3.5" />
+    </Button>
+  )
+}
+
 export const APIKeyField = withForm({
   ...{ defaultValues: {} as APIProviderConfig },
   render: function Render({ form }) {
@@ -63,11 +78,11 @@ export const APIKeyField = withForm({
     // blank rows are skipped by the rotation when it collects the key list.
     const debouncedSubmit = useDebouncedSubmit(form)
     const [keyToRemove, setKeyToRemove] = useState<number | null>(null)
-    const apiKeys = isLLMProviderConfig(providerConfig) ? (providerConfig.apiKeys ?? []) : []
+    const savedApiKeys = isLLMProviderConfig(providerConfig) ? (providerConfig.apiKeys ?? []) : []
     // The last remaining key cannot be deleted: deleting the primary key
     // promotes the first extra key into its place, so the remove buttons are
     // hidden entirely once only the primary key is left.
-    const canRemoveKey = 1 + apiKeys.length > 1
+    const canRemoveKey = 1 + savedApiKeys.length > 1
 
     // Clears itself so switching providers afterwards does not flash their key field too.
     useEffect(() => {
@@ -103,15 +118,7 @@ export const APIKeyField = withForm({
                   providerConfig={{ ...providerConfig, apiKey: field.state.value }}
                 />
                 {isLLMProviderConfig(providerConfig) && canRemoveKey && (
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="icon-xs"
-                    aria-label={i18n.t("options.apiProviders.apiKey.removeKey")}
-                    onClick={() => setKeyToRemove(PRIMARY_KEY)}
-                  >
-                    <IconX className="size-3.5" />
-                  </Button>
+                  <RemoveKeyButton onClick={() => setKeyToRemove(PRIMARY_KEY)} />
                 )}
               </>
             )}
@@ -151,17 +158,7 @@ export const APIKeyField = withForm({
                           isHighlighted={isHighlighted}
                         />
                         <ConnectionTestButton providerConfig={{ ...providerConfig, apiKey }} />
-                        {canRemoveKey && (
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="icon-xs"
-                            aria-label={i18n.t("options.apiProviders.apiKey.removeKey")}
-                            onClick={() => setKeyToRemove(index)}
-                          >
-                            <IconX className="size-3.5" />
-                          </Button>
-                        )}
+                        {canRemoveKey && <RemoveKeyButton onClick={() => setKeyToRemove(index)} />}
                       </Fragment>
                     ))}
                     <ConfirmActionDialog

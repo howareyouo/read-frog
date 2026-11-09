@@ -70,22 +70,23 @@ export const resetResolutionAtom = atom(null, (_get, set, pathKey: string) => {
   })
 })
 
+function resolveAllConflicts(
+  diffConflictsResult: DiffConflictsResult,
+  resolution: Resolution,
+): Record<string, Resolution> {
+  return Object.fromEntries(
+    diffConflictsResult.conflicts.map((conflict) => [conflict.path.join("."), resolution]),
+  )
+}
+
 export const selectAllLocalAtom = atom(null, (get, set) => {
   const diffConflictsResult = get(diffConflictsResultAtom)
   if (!diffConflictsResult) return
-  const resolutions: Record<string, Resolution> = {}
-  for (const c of diffConflictsResult.conflicts) {
-    resolutions[c.path.join(".")] = "local"
-  }
-  set(resolutionsAtom, resolutions)
+  set(resolutionsAtom, resolveAllConflicts(diffConflictsResult, "local"))
 })
 
 export const selectAllRemoteAtom = atom(null, (get, set) => {
-  const diffResult = get(diffConflictsResultAtom)
-  if (!diffResult) return
-  const resolutions: Record<string, Resolution> = {}
-  for (const c of diffResult.conflicts) {
-    resolutions[c.path.join(".")] = "remote"
-  }
-  set(resolutionsAtom, resolutions)
+  const diffConflictsResult = get(diffConflictsResultAtom)
+  if (!diffConflictsResult) return
+  set(resolutionsAtom, resolveAllConflicts(diffConflictsResult, "remote"))
 })

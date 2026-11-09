@@ -36,9 +36,7 @@ type CleanupJob = {
 }
 
 function cutoffMinutesAgo(minutes: number) {
-  const cutoffDate = new Date()
-  cutoffDate.setTime(cutoffDate.getTime() - minutes * 60 * 1000)
-  return cutoffDate
+  return new Date(Date.now() - minutes * 60 * 1000)
 }
 
 const translationCacheCleanupJob: CleanupJob = {
@@ -137,27 +135,17 @@ export async function setUpDatabaseCleanup() {
 
 async function runCleanupJob(job: CleanupJob) {
   try {
-    if (job.countPolicy) {
-      const { maxCount, keyOf, prunedLog } = job.countPolicy
-      const totalCount = await job.table.count()
-
-      // Check if count exceeds maximum
-      if (totalCount > maxCount) {
-        const excessCount = totalCount - maxCount
-
-        // Delete oldest records to bring count back to maximum
+    const { countPolicy } = job
+    if (countPolicy) {
+      const excessCount = (await job.table.count()) - countPolicy.maxCount
+      if (excessCount > 0) {
         const oldestRecords = await job.table.orderBy("createdAt").limit(excessCount).toArray()
-
-        const keysToDelete = oldestRecords.map(keyOf)
-        await job.table.bulkDelete(keysToDelete)
-
-        logger.info(prunedLog(excessCount))
+        await job.table.bulkDelete(oldestRecords.map(countPolicy.keyOf))
+        logger.info(countPolicy.prunedLog(excessCount))
       }
     }
 
     const cutoffDate = job.getCutoff()
-
-    // Delete all cache entries older than the cutoff date
     const deletedCount = await job.table.where("createdAt").below(cutoffDate).delete()
 
     if (deletedCount > 0) {

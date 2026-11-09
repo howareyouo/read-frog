@@ -93,14 +93,15 @@ async function translateTextUsingPageConfig(
 
   // Skip translation if text is in skipLanguages list (page translation only)
   const { skipLanguages } = config.pageTranslation.page
-  if (skipLanguages.length > 0 && preparedText.length >= MIN_LENGTH_FOR_SKIP_LANGUAGE_DETECTION) {
-    const shouldSkip = await shouldSkipByLanguage(preparedText, skipLanguages)
-    if (shouldSkip) {
-      logger.info(
-        `translateTextForPage: skipping translation because text is in skip language list. text: ${preparedText}`,
-      )
-      return ""
-    }
+  const isSkipLanguage =
+    skipLanguages.length > 0 &&
+    preparedText.length >= MIN_LENGTH_FOR_SKIP_LANGUAGE_DETECTION &&
+    (await shouldSkipByLanguage(preparedText, skipLanguages))
+  if (isSkipLanguage) {
+    logger.info(
+      `translateTextForPage: skipping translation because text is in skip language list. text: ${preparedText}`,
+    )
+    return ""
   }
 
   return translateTextCore({

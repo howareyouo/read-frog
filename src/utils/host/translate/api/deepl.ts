@@ -56,18 +56,7 @@ async function requestDeepLTranslations(
     ...(options?.textFormat === "html" ? { tag_handling: "html" } : {}),
   })
 
-  const fetchResponse = await fetchDirect(url, apiKey, requestBody, options?.signal)
-
-  return await parseDeepLResponse(fetchResponse, sourceTexts.length)
-}
-
-async function fetchDirect(
-  url: string,
-  apiKey: string,
-  body: string,
-  signal?: AbortSignal,
-): Promise<Response> {
-  return await httpFetch(
+  const fetchResponse = await httpFetch(
     url,
     {
       method: "POST",
@@ -75,11 +64,13 @@ async function fetchDirect(
         Authorization: `DeepL-Auth-Key ${apiKey}`,
         "Content-Type": "application/json",
       },
-      body,
-      signal,
+      body: requestBody,
+      signal: options?.signal,
     },
     "DeepL translation",
   )
+
+  return await parseDeepLResponse(fetchResponse, sourceTexts.length)
 }
 
 async function parseDeepLResponse(resp: Response, expectedCount: number): Promise<string[]> {

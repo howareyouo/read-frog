@@ -21,7 +21,6 @@ import {
   getPendingBilingualTranslationStates,
   getPendingVirtualParagraphGroups,
   getTranslationOnlyAnchorState,
-  getVirtualParagraphGroupForSource,
   getVirtualParagraphGroupForWrapper,
   isTranslationOnlySwapRecordDead,
   markExtensionDrivenCharacterData,
@@ -106,6 +105,12 @@ function restoreTextSplit(record: TextSplitRecord): boolean {
   return false
 }
 
+function detachVirtualParagraphWrapper(wrapper: HTMLElement): void {
+  removeShadowHostInTranslatedWrapper(wrapper)
+  markExtensionDrivenNodeRemoval(wrapper)
+  wrapper.remove()
+}
+
 export function disposeVirtualParagraphGroup(group: VirtualParagraphGroup): {
   restored: number
   skipped: number
@@ -115,11 +120,7 @@ export function disposeVirtualParagraphGroup(group: VirtualParagraphGroup): {
   group.status = "disposing"
   unregisterVirtualParagraphGroup(group)
 
-  for (const wrapper of group.wrappers) {
-    removeShadowHostInTranslatedWrapper(wrapper)
-    markExtensionDrivenNodeRemoval(wrapper)
-    wrapper.remove()
-  }
+  group.wrappers.forEach(detachVirtualParagraphWrapper)
   group.wrappers.clear()
   group.wrapperPlacements.clear()
 
@@ -137,11 +138,7 @@ export function removeOrphanVirtualParagraphWrappers(source: HTMLElement): boole
     ...source.querySelectorAll<HTMLElement>(`[${VIRTUAL_PARAGRAPH_ATTRIBUTE}]`),
   ].filter((wrapper) => !getVirtualParagraphGroupForWrapper(wrapper))
 
-  orphanWrappers.forEach((wrapper) => {
-    removeShadowHostInTranslatedWrapper(wrapper)
-    markExtensionDrivenNodeRemoval(wrapper)
-    wrapper.remove()
-  })
+  orphanWrappers.forEach(detachVirtualParagraphWrapper)
   return orphanWrappers.length > 0
 }
 
@@ -150,10 +147,8 @@ export function dropVirtualParagraphWrapper(
   wrapper: HTMLElement,
 ): void {
   if (group.status !== "active" || !group.wrappers.has(wrapper)) return
-  removeShadowHostInTranslatedWrapper(wrapper)
   unregisterVirtualParagraphWrapper(group, wrapper)
-  markExtensionDrivenNodeRemoval(wrapper)
-  wrapper.remove()
+  detachVirtualParagraphWrapper(wrapper)
   if (group.wrappers.size === 0) disposeVirtualParagraphGroup(group)
 }
 
@@ -400,9 +395,7 @@ export function removeAllTranslatedWrapperNodes(root: Document | ShadowRoot = do
     .filter((group) => isInsideRoot(group.layoutSource))
     .forEach(disposeVirtualParagraphGroup)
   const translatedNodes = deepQueryTopLevelSelector(root, isTranslatedWrapperNode)
-  translatedNodes.forEach((contentWrapperNode) => {
-    removeTranslatedWrapperWithRestore(contentWrapperNode)
-  })
+  translatedNodes.forEach(removeTranslatedWrapperWithRestore)
   // In-place-swapped paragraphs have no wrapper; their anchors are found by
   // marker attribute. Collect ALL matches — nested anchors are independent.
   const swapAnchors = deepQueryAllSelector(root, (element) =>

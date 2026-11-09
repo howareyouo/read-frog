@@ -22,12 +22,9 @@ export async function shouldEnableAutoTranslation(
   const doesMatchPattern =
     autoTranslatePatterns?.some((pattern) => matchDomainPattern(url, pattern)) ?? false
 
-  let doesMatchLanguage = false
-  if (detectedCodeOrUnd !== "und") {
-    doesMatchLanguage = autoTranslateLanguages?.includes(
-      getFinalSourceCode(sourceCode, detectedCodeOrUnd),
-    )
-  }
+  const doesMatchLanguage =
+    detectedCodeOrUnd !== "und" &&
+    (autoTranslateLanguages?.includes(getFinalSourceCode(sourceCode, detectedCodeOrUnd)) ?? false)
 
   return doesMatchPattern || doesMatchLanguage
 }

@@ -206,49 +206,28 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
   private async tryFastFetch(
     videoId: string,
     preloadedData?: PlayerData,
-  ): Promise<{
-    currentHash: string | null
-    track: CaptionTrack | null
-    events: YoutubeTimedText[] | null
-  }> {
-    const response =
-      preloadedData !== undefined
-        ? { success: true, data: preloadedData }
-        : await this.requestPlayerData(videoId)
-    if (!response.success || !response.data) {
-      return {
-        currentHash: null,
-        track: null,
-        events: null,
-      }
+  ): Promise<{ track: CaptionTrack | null; events: YoutubeTimedText[] | null }> {
+    const playerData = preloadedData ?? (await this.loadPlayerData(videoId))
+    if (!playerData) {
+      return { track: null, events: null }
     }
 
-    const playerData = await this.ensureTrackSelection(videoId, response.data)
-    const track = this.selectTrack(playerData)
-    const currentHash = this.buildTrackHash(videoId, track)
-
+    const selectedData = await this.ensureTrackSelection(videoId, playerData)
+    const track = this.selectTrack(selectedData)
     if (!track) {
-      return {
-        currentHash,
-        track: null,
-        events: null,
-      }
+      return { track: null, events: null }
     }
 
     try {
-      const events = await this.fetchTrackEvents(track, playerData)
-      return {
-        currentHash,
-        track,
-        events,
-      }
+      return { track, events: await this.fetchTrackEvents(track, selectedData) }
     } catch {
-      return {
-        currentHash,
-        track,
-        events: null,
-      }
+      return { track, events: null }
     }
+  }
+
+  private async loadPlayerData(videoId: string): Promise<PlayerData | null> {
+    const response = await this.requestPlayerData(videoId)
+    return response.success ? (response.data ?? null) : null
   }
 
   private async fetchWithFallback(
@@ -517,30 +496,21 @@ export class YoutubeSubtitlesFetcher implements SubtitlesFetcher {
 
     this.preSegmented = false
     const filteredEvents = filterNoiseFromEvents(events)
-    const format = detectFormat(filteredEvents)
 
-    if (format === "karaoke") {
-      return parseKaraokeSubtitles(filteredEvents)
+    switch (detectFormat(filteredEvents)) {
+      case "karaoke":
+        return parseKaraokeSubtitles(filteredEvents)
+      case "karaoke-stylized":
+        return parseStylizedKaraokeSubtitles(filteredEvents)
+      case "animated":
+        this.preSegmented = true
+        return parseAnimatedSubtitles(filteredEvents)
+      case "scrolling-asr":
+        return enableAISegmentation
+          ? parseStandardSubtitles(filteredEvents)
+          : parseScrollingAsrSubtitles(filteredEvents, this.sourceLanguage)
+      default:
+        return parseStandardSubtitles(filteredEvents)
     }
-
-    if (format === "karaoke-stylized") {
-      return parseStylizedKaraokeSubtitles(filteredEvents)
-    }
-
-    if (format === "animated") {
-      this.preSegmented = true
-      return parseAnimatedSubtitles(filteredEvents)
-    }
-
-    if (enableAISegmentation) {
-      return parseStandardSubtitles(filteredEvents)
-    }
-
-    const fragments =
-      format === "scrolling-asr"
-        ? parseScrollingAsrSubtitles(filteredEvents, this.sourceLanguage)
-        : parseStandardSubtitles(filteredEvents)
-
-    return fragments
   }
 }

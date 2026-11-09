@@ -19,39 +19,46 @@ const googleDriveFileListResponseSchema = z.object({
 })
 
 export type GoogleDriveFile = z.infer<typeof googleDriveFileSchema>
+
+async function authorizedFetch(
+  url: string,
+  init: { method?: string; body?: string; headers?: Record<string, string> } = {},
+): Promise<Response> {
+  const accessToken = await getValidAccessToken()
+  const response = await fetch(url, {
+    ...init,
+    headers: { ...init.headers, Authorization: `Bearer ${accessToken}` },
+  })
+  if (response.status === 401) await clearAccessToken()
+  return response
+}
+
+function parseOrThrow<T>(schema: z.ZodType<T>, data: unknown): T {
+  const result = schema.safeParse(data)
+  if (!result.success) {
+    throw new Error(`Invalid response from Google Drive API: ${result.error.message}`)
+  }
+  return result.data
+}
+
 /**
  * Search for file in Google Drive appDataFolder
  */
 export async function findFileInAppData(fileName: string): Promise<GoogleDriveFile | null> {
   try {
-    const accessToken = await getValidAccessToken()
-
     const url = new URL(`${GOOGLE_DRIVE_API_BASE}/files`)
     url.searchParams.set("spaces", "appDataFolder")
     url.searchParams.set("q", `name='${fileName}'`)
     url.searchParams.set("fields", "files(id, name, mimeType, modifiedTime, size)")
 
-    const response = await fetch(url.toString(), {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    })
-
+    const response = await authorizedFetch(url.toString())
     if (!response.ok) {
-      if (response.status === 401) {
-        await clearAccessToken()
-      }
       throw new Error(`Failed to search file: ${response.statusText}`)
     }
 
-    const data = await response.json()
-    const result = googleDriveFileListResponseSchema.safeParse(data)
+    const result = parseOrThrow(googleDriveFileListResponseSchema, await response.json())
 
-    if (!result.success) {
-      throw new Error(`Invalid response from Google Drive API: ${result.error.message}`)
-    }
-
-    return result.data.files.length > 0 ? result.data.files[0]! : null
+    return result.files[0] ?? null
   } catch (error) {
     logger.error("Failed to find file in appData", error)
     throw error
@@ -60,20 +67,9 @@ export async function findFileInAppData(fileName: string): Promise<GoogleDriveFi
 
 export async function downloadFile(fileId: string): Promise<string> {
   try {
-    const accessToken = await getValidAccessToken()
-
-    const url = `${GOOGLE_DRIVE_API_BASE}/files/${fileId}?alt=media`
-
-    const response = await fetch(url, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    })
+    const response = await authorizedFetch(`${GOOGLE_DRIVE_API_BASE}/files/${fileId}?alt=media`)
 
     if (!response.ok) {
-      if (response.status === 401) {
-        await clearAccessToken()
-      }
       throw new Error(`Failed to download file: ${response.statusText}`)
     }
 
@@ -93,8 +89,6 @@ export async function uploadFile(
   fileId?: string,
 ): Promise<GoogleDriveFile> {
   try {
-    const accessToken = await getValidAccessToken()
-
     const metadata = {
       name: fileName,
       mimeType: "application/json",
@@ -114,31 +108,20 @@ export async function uploadFile(
       ? `${GOOGLE_DRIVE_UPLOAD_API_BASE}/files/${fileId}?uploadType=multipart&fields=id,name,mimeType,modifiedTime,size`
       : `${GOOGLE_DRIVE_UPLOAD_API_BASE}/files?uploadType=multipart&fields=id,name,mimeType,modifiedTime,size`
 
-    const response = await fetch(url, {
+    const response = await authorizedFetch(url, {
       method,
       headers: {
-        Authorization: `Bearer ${accessToken}`,
         "Content-Type": `multipart/related; boundary=${boundary}`,
       },
       body: multipartRequestBody,
     })
 
     if (!response.ok) {
-      if (response.status === 401) {
-        await clearAccessToken()
-      }
       const errorText = await response.text()
       throw new Error(`Failed to upload file: ${response.statusText}, ${errorText}`)
     }
 
-    const data = await response.json()
-    const result = googleDriveFileSchema.safeParse(data)
-
-    if (!result.success) {
-      throw new Error(`Invalid response from Google Drive API: ${result.error.message}`)
-    }
-
-    return result.data
+    return parseOrThrow(googleDriveFileSchema, await response.json())
   } catch (error) {
     logger.error("Failed to upload file", error)
     throw error

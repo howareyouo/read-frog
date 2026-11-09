@@ -21,7 +21,6 @@ export const ProviderURLField = withForm({
             formForSubmit={form}
             label={i18n.t("options.apiProviders.form.fields.baseURL")}
             placeholder={PROVIDER_URL_PLACEHOLDERS[providerType]}
-            labelExtra={undefined}
           />
         )}
       </form.AppField>

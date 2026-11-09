@@ -1,6 +1,6 @@
 import { IconRefresh } from "@tabler/icons-react"
 import { useSetAtom } from "jotai"
-import { useContext, useState } from "react"
+import { useState } from "react"
 import { ConfirmActionDialog } from "@/components/ui/confirm-action-dialog"
 import { writeConfigAtom } from "@/utils/atoms/config"
 import { buildFreshDefaultConfig } from "@/utils/constants/config"

@@ -1,5 +1,5 @@
 import { useAtomValue } from "jotai"
-import { useContext, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { configFieldsAtomMap } from "@/utils/atoms/config"
 import { BLOCK_CONTENT_CLASS, CONTENT_WRAPPER_CLASS } from "@/utils/constants/dom-labels"
 import { decorateTranslationNode } from "@/utils/host/translate/ui/decorate-translation"

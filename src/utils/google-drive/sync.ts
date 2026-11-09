@@ -1,6 +1,7 @@
 import { dequal } from "dequal"
 import type { Config } from "@/types/config/config"
 import { configSchema } from "@/types/config/config"
+import type { ConfigValueAndMeta } from "@/types/config/meta"
 import type { UnresolvedConfigs } from "../atoms/google-drive-sync"
 import { getLocalConfigAndMeta, setLocalConfigAndMeta } from "../config/storage"
 import { getLastSyncedConfigAndMeta, setLastSyncConfigAndMeta } from "../config/sync"
@@ -69,25 +70,23 @@ export async function syncConfig(): Promise<SyncResult> {
       await getRemoteConfigAndMetaWithUserEmail()
 
     const now = Date.now()
+    const recordSynced = (valueAndMeta: ConfigValueAndMeta) =>
+      setLastSyncConfigAndMeta(valueAndMeta.value, {
+        ...valueAndMeta.meta,
+        email,
+        lastSyncedAt: now,
+      })
 
     if (email !== lastSyncedConfigValueAndMeta?.meta.email) {
       if (remoteConfigValueAndMeta) {
         logger.info("Remote config found, saving remote config")
         await setLocalConfigAndMeta(remoteConfigValueAndMeta.value, remoteConfigValueAndMeta.meta)
-        await setLastSyncConfigAndMeta(remoteConfigValueAndMeta.value, {
-          ...remoteConfigValueAndMeta.meta,
-          email,
-          lastSyncedAt: now,
-        })
+        await recordSynced(remoteConfigValueAndMeta)
         return { status: "success", action: "downloaded" }
       }
       logger.info("No remote config found, uploading local config")
       await setRemoteConfigAndMeta(localConfigValueAndMeta)
-      await setLastSyncConfigAndMeta(localConfigValueAndMeta.value, {
-        ...localConfigValueAndMeta.meta,
-        email,
-        lastSyncedAt: now,
-      })
+      await recordSynced(localConfigValueAndMeta)
       return { status: "success", action: "uploaded" }
     }
 
@@ -119,11 +118,7 @@ export async function syncConfig(): Promise<SyncResult> {
 
         await setLocalConfigAndMeta(mergedConfigValueAndMeta.value, mergedConfigValueAndMeta.meta)
         await setRemoteConfigAndMeta(mergedConfigValueAndMeta)
-        await setLastSyncConfigAndMeta(mergedConfigValueAndMeta.value, {
-          ...mergedConfigValueAndMeta.meta,
-          email,
-          lastSyncedAt: now,
-        })
+        await recordSynced(mergedConfigValueAndMeta)
 
         return { status: "success", action: "same-changes" }
       }
@@ -139,28 +134,16 @@ export async function syncConfig(): Promise<SyncResult> {
     } else if (localChangedSinceSync) {
       logger.info("Local config is newer, uploading local config")
       await setRemoteConfigAndMeta(localConfigValueAndMeta)
-      await setLastSyncConfigAndMeta(localConfigValueAndMeta.value, {
-        ...localConfigValueAndMeta.meta,
-        email,
-        lastSyncedAt: now,
-      })
+      await recordSynced(localConfigValueAndMeta)
       return { status: "success", action: "uploaded" }
     } else if (remoteChangedSinceSync) {
       logger.info("Remote config is newer, downloading remote config")
       await setLocalConfigAndMeta(remoteConfigValueAndMeta.value, remoteConfigValueAndMeta.meta)
-      await setLastSyncConfigAndMeta(remoteConfigValueAndMeta.value, {
-        ...remoteConfigValueAndMeta.meta,
-        email,
-        lastSyncedAt: now,
-      })
+      await recordSynced(remoteConfigValueAndMeta)
       return { status: "success", action: "downloaded" }
     }
     logger.info("No changes, skipping sync")
-    await setLastSyncConfigAndMeta(localConfigValueAndMeta.value, {
-      ...localConfigValueAndMeta.meta,
-      email,
-      lastSyncedAt: now,
-    })
+    await recordSynced(localConfigValueAndMeta)
     return { status: "success", action: "no-change" }
   } catch (error) {
     logger.error("Config sync failed", error)

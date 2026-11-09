@@ -529,13 +529,9 @@ export function useSelectionPopoverLayout({
       return undefined
     }
 
-    const handleWindowResize = () => {
-      scheduleViewportLayout()
-    }
-
-    window.addEventListener("resize", handleWindowResize)
+    window.addEventListener("resize", scheduleViewportLayout)
     return () => {
-      window.removeEventListener("resize", handleWindowResize)
+      window.removeEventListener("resize", scheduleViewportLayout)
     }
   }, [isVisible, scheduleViewportLayout])
 
@@ -546,16 +542,19 @@ export function useSelectionPopoverLayout({
     }
   }, [cancelScheduledViewportLayout, disconnectResizeObserver])
 
+  const initialPosition = getInitialPosition(anchor)
+  const viewportWidth = getViewportMaxWidth()
+
   return {
     elementRef,
     isDragging,
-    position: position ?? getInitialPosition(anchor),
+    position: position ?? initialPosition,
     defaultLayout: {
-      ...getInitialPosition(anchor),
-      width: getInitialWidth(getViewportMaxWidth()),
+      ...initialPosition,
+      width: getInitialWidth(viewportWidth),
       height: "auto",
     },
-    minWidth: getEffectiveMinWidth(getViewportMaxWidth()),
+    minWidth: getEffectiveMinWidth(viewportWidth),
     minHeight: getEffectiveMinHeight(getViewportMaxHeight()),
     handleDragStart,
     handleDrag,

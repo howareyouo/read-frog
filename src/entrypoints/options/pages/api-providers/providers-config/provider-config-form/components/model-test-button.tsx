@@ -9,6 +9,31 @@ import { i18n } from "@/utils/i18n"
 import { probeProviderConnection } from "@/utils/providers/provider-connection"
 
 /**
+ * The row icon: an external batch mark and this button's own mutation are
+ * merged, so either one still running shows the spinner.
+ */
+function ModelTestStateIcon({
+  isPending,
+  isSuccess,
+  isError,
+}: {
+  isPending: boolean
+  isSuccess: boolean
+  isError: boolean
+}) {
+  if (isPending) {
+    return <LoadingDots className="scale-75" />
+  }
+  if (isSuccess) {
+    return <Icon icon="tabler:check" className="size-3.5 text-green-600 dark:text-green-400" />
+  }
+  if (isError) {
+    return <Icon icon="tabler:x" className="size-3.5 text-red-500" />
+  }
+  return <Icon icon="tabler:plug-connected" className="size-3.5" />
+}
+
+/**
  * Connectivity test for ONE model of a rotation list. The provider config is
  * sent as-is with the model pinned to the row's id — the direct translate
  * handler runs credentials pinned, so this tests exactly the model on the
@@ -46,6 +71,7 @@ export function ModelTestButton({
     },
   })
 
+  const isPending = externalState === "pending" || mutation.isPending
   // Result icons persist: a check / cross stays on the row until the next test
   // of that model, so the user can scan results at leisure.
   return (
@@ -56,17 +82,13 @@ export function ModelTestButton({
       title={i18n.t("options.apiProviders.testConnection.testModel")}
       aria-label={i18n.t("options.apiProviders.testConnection.testModel")}
       onClick={() => mutation.mutate()}
-      disabled={mutation.isPending || externalState === "pending"}
+      disabled={isPending}
     >
-      {externalState === "pending" || mutation.isPending ? (
-        <LoadingDots className="scale-75" />
-      ) : externalState === "success" || mutation.isSuccess ? (
-        <Icon icon="tabler:check" className="size-3.5 text-green-600 dark:text-green-400" />
-      ) : externalState === "error" || mutation.isError ? (
-        <Icon icon="tabler:x" className="size-3.5 text-red-500" />
-      ) : (
-        <Icon icon="tabler:plug-connected" className="size-3.5" />
-      )}
+      <ModelTestStateIcon
+        isPending={isPending}
+        isSuccess={externalState === "success" || mutation.isSuccess}
+        isError={externalState === "error" || mutation.isError}
+      />
     </Button>
   )
 }

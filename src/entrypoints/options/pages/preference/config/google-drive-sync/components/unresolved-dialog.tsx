@@ -23,8 +23,10 @@ import {
   unresolvedConfigsAtom,
 } from "@/utils/atoms/google-drive-sync"
 import { syncMergedConfig } from "@/utils/google-drive/sync"
+import type { I18nKey } from "@/utils/i18n"
 import { i18n } from "@/utils/i18n"
 import { logger } from "@/utils/logger"
+import { cn } from "@/utils/styles/utils"
 import { JsonTreeView } from "./json-tree-view"
 
 interface UnresolvedDialogProps {
@@ -44,6 +46,32 @@ export function UnresolvedDialog({ open, onResolved, onCancelled }: UnresolvedDi
 interface DialogContentProps {
   onResolved: () => void
   onCancelled: () => void
+}
+
+const STATUS_INDICATORS = {
+  invalid: {
+    icon: "tabler:alert-circle-filled",
+    className: "text-red-600 dark:text-red-400",
+    messageKey: "options.preference.config.googleDrive.unresolved.configInvalid",
+  },
+  valid: {
+    icon: "tabler:circle-check-filled",
+    className: "text-green-600 dark:text-green-400",
+    messageKey: "options.preference.config.googleDrive.unresolved.configValid",
+  },
+  unresolved: {
+    icon: "tabler:circle-dashed-check",
+    className: "text-gray-600 dark:text-gray-400",
+    messageKey: "options.preference.config.googleDrive.unresolved.resolveToContinue",
+  },
+} as const satisfies Record<
+  "invalid" | "valid" | "unresolved",
+  { icon: string; className: string; messageKey: I18nKey }
+>
+
+function getStatusIndicator(allResolved: boolean, isValid: boolean) {
+  if (!allResolved) return STATUS_INDICATORS.unresolved
+  return isValid ? STATUS_INDICATORS.valid : STATUS_INDICATORS.invalid
 }
 
 function DialogContent({ onResolved, onCancelled }: DialogContentProps) {
@@ -85,6 +113,7 @@ function DialogContent({ onResolved, onCancelled }: DialogContentProps) {
   }
 
   const canConfirm = status.isValid && !isConfirming
+  const statusIndicator = getStatusIndicator(status.allResolved, status.isValid)
 
   return (
     <AlertDialogContent className="flex max-h-[90vh] flex-col overflow-hidden data-[size=default]:max-w-[calc(100vw-2rem)] data-[size=default]:md:max-w-2xl data-[size=default]:lg:max-w-4xl data-[size=default]:xl:max-w-5xl">
@@ -101,24 +130,10 @@ function DialogContent({ onResolved, onCancelled }: DialogContentProps) {
       {/* Status bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-4 text-xs">
-          {status.allResolved ? (
-            !status.isValid ? (
-              <span className="flex items-center gap-1 text-red-600 dark:text-red-400">
-                <Icon icon="tabler:alert-circle-filled" className="size-4" />
-                {i18n.t("options.preference.config.googleDrive.unresolved.configInvalid")}
-              </span>
-            ) : (
-              <span className="flex items-center gap-1 text-green-600 dark:text-green-400">
-                <Icon icon="tabler:circle-check-filled" className="size-4" />
-                {i18n.t("options.preference.config.googleDrive.unresolved.configValid")}
-              </span>
-            )
-          ) : (
-            <span className="flex items-center gap-1 text-gray-600 dark:text-gray-400">
-              <Icon icon="tabler:circle-dashed-check" className="size-4" />
-              {i18n.t("options.preference.config.googleDrive.unresolved.resolveToContinue")}
-            </span>
-          )}
+          <span className={cn("flex items-center gap-1", statusIndicator.className)}>
+            <Icon icon={statusIndicator.icon} className="size-4" />
+            {i18n.t(statusIndicator.messageKey)}
+          </span>
         </div>
         <div className="flex gap-2">
           <Button

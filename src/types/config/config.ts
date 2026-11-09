@@ -5,6 +5,7 @@ import {
   MAX_SELECTION_OVERLAY_OPACITY,
   MIN_SELECTION_OVERLAY_OPACITY,
 } from "@/utils/constants/selection"
+import type { ProviderCapability } from "@/utils/providers/provider-registry"
 import {
   doesProviderSupportsCapability,
   getProviderIdsForCapability,
@@ -90,6 +91,21 @@ const siteControlSchema = z.object({
 const uiLanguageSchema = z.enum(["auto", "en", "zh-CN"]).default("auto")
 export type UiLanguage = z.infer<typeof uiLanguageSchema>
 
+function addUnsupportedProviderIssue(
+  ctx: z.RefinementCtx,
+  capability: ProviderCapability,
+  providersConfig: Config["providersConfig"],
+  providerId: string,
+  path: readonly (string | number)[],
+) {
+  ctx.addIssue({
+    code: "invalid_value",
+    values: getProviderIdsForCapability(capability, providersConfig, { requireEnable: true }),
+    message: `Invalid provider id "${providerId}".`,
+    path: [...path],
+  })
+}
+
 // Complete config schema
 export const configSchema = z
   .object({
@@ -119,14 +135,10 @@ export const configSchema = z
             requireEnable: true,
           })
         ) {
-          ctx.addIssue({
-            code: "invalid_value",
-            values: getProviderIdsForCapability(featureKey, data.providersConfig, {
-              requireEnable: true,
-            }),
-            message: `Invalid provider id "${providerId}".`,
-            path: [...def.providersPath, index],
-          })
+          addUnsupportedProviderIssue(ctx, featureKey, data.providersConfig, providerId, [
+            ...def.providersPath,
+            index,
+          ])
         }
       })
     }
@@ -149,14 +161,10 @@ export const configSchema = z
           requireEnable: true,
         })
       ) {
-        ctx.addIssue({
-          code: "invalid_value",
-          values: getProviderIdsForCapability("languageDetection", data.providersConfig, {
-            requireEnable: true,
-          }),
-          message: `Invalid provider id "${ldProviderId}".`,
-          path: ["languageDetection", "provider"],
-        })
+        addUnsupportedProviderIssue(ctx, "languageDetection", data.providersConfig, ldProviderId, [
+          "languageDetection",
+          "provider",
+        ])
       }
     }
 
@@ -180,14 +188,7 @@ export const configSchema = z
           requireEnable: true,
         })
       ) {
-        ctx.addIssue({
-          code: "invalid_value",
-          values: getProviderIdsForCapability("customAction", data.providersConfig, {
-            requireEnable: true,
-          }),
-          message: `Invalid provider id "${providerId}".`,
-          path: [...path],
-        })
+        addUnsupportedProviderIssue(ctx, "customAction", data.providersConfig, providerId, path)
       }
     })
   })

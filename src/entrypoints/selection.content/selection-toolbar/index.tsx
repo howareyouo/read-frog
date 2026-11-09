@@ -212,6 +212,12 @@ export function SelectionToolbar() {
     [],
   )
 
+  const resetSelectionAnchor = useCallback(() => {
+    selectionPositionRef.current = null
+    selectionAnchorTrackerRef.current = null
+    selectionScrollTargetsRef.current = []
+  }, [])
+
   useEffect(
     () => () => {
       modalDialogHostControllerRef.current?.dispose()
@@ -237,9 +243,7 @@ export function SelectionToolbar() {
         const measurement = measureSelectionAnchor(tracker, viewport)
 
         if (measurement.status === "invalid") {
-          selectionAnchorTrackerRef.current = null
-          selectionScrollTargetsRef.current = []
-          selectionPositionRef.current = null
+          resetSelectionAnchor()
           clearSelectionState()
           setIsSelectionToolbarVisible(false)
           return
@@ -270,7 +274,12 @@ export function SelectionToolbar() {
       tooltip.style.top = `${hostPosition.y}px`
       tooltip.style.left = `${hostPosition.x}px`
     },
-    [clearSelectionState, isSelectionToolbarVisible, setIsSelectionToolbarVisible],
+    [
+      clearSelectionState,
+      isSelectionToolbarVisible,
+      resetSelectionAnchor,
+      setIsSelectionToolbarVisible,
+    ],
   )
 
   useLayoutEffect(() => {
@@ -326,18 +335,10 @@ export function SelectionToolbar() {
           selection: selectionSnapshot,
           context: buildContextSnapshot(selectionSnapshot),
         })
-        if (selectionStartRef.current) {
-          // Get selection start and end positions
-          const startX = selectionStartRef.current.x
-          const startY = selectionStartRef.current.y
-          const endX = e.clientX
-          const endY = e.clientY
-
-          // Determine and store selection direction
-          selectionDirectionRef.current = getSelectionDirection(startX, startY, endX, endY)
-        } else {
-          selectionDirectionRef.current = SelectionDirection.BOTTOM_RIGHT
-        }
+        const selectionStart = selectionStartRef.current
+        selectionDirectionRef.current = selectionStart
+          ? getSelectionDirection(selectionStart.x, selectionStart.y, e.clientX, e.clientY)
+          : SelectionDirection.BOTTOM_RIGHT
 
         const selectionPosition = { x: e.clientX, y: e.clientY }
         selectionPositionRef.current = selectionPosition
@@ -385,9 +386,7 @@ export function SelectionToolbar() {
 
       // Record selection start position
       selectionStartRef.current = { x: e.clientX, y: e.clientY }
-      selectionPositionRef.current = null
-      selectionAnchorTrackerRef.current = null
-      selectionScrollTargetsRef.current = []
+      resetSelectionAnchor()
 
       clearSelectionState()
       setIsSelectionToolbarVisible(false)
@@ -411,9 +410,7 @@ export function SelectionToolbar() {
         }
 
         clearSelectionState()
-        selectionPositionRef.current = null
-        selectionAnchorTrackerRef.current = null
-        selectionScrollTargetsRef.current = []
+        resetSelectionAnchor()
         // Don't hide toolbar when dropdown is open to prevent unwanted dismissal
         // when the dropdown steals focus.
         if (!dropdownOpenRef.current) setIsSelectionToolbarVisible(false)
@@ -429,7 +426,13 @@ export function SelectionToolbar() {
       document.removeEventListener("mousedown", handleMouseDown)
       document.removeEventListener("selectionchange", handleSelectionChange)
     }
-  }, [clearSelectionState, placeHostForSelection, setIsSelectionToolbarVisible, setSelectionState])
+  }, [
+    clearSelectionState,
+    placeHostForSelection,
+    resetSelectionAnchor,
+    setIsSelectionToolbarVisible,
+    setSelectionState,
+  ])
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -478,9 +481,7 @@ export function SelectionToolbar() {
       preserveSelectionStateRef.current = false
 
       clearSelectionState()
-      selectionPositionRef.current = null
-      selectionAnchorTrackerRef.current = null
-      selectionScrollTargetsRef.current = []
+      resetSelectionAnchor()
       // Don't hide toolbar when dropdown is open to prevent unwanted dismissal
       if (!dropdownOpenRef.current) setIsSelectionToolbarVisible(false)
     }
@@ -492,7 +493,7 @@ export function SelectionToolbar() {
       window.removeEventListener(EXTERNAL_SELECTION_OPEN_EVENT, handleExternalSelectionOpen)
       window.removeEventListener(EXTERNAL_SELECTION_CLEAR_EVENT, handleExternalSelectionClear)
     }
-  }, [clearSelectionState, setIsSelectionToolbarVisible, setSelectionState])
+  }, [clearSelectionState, resetSelectionAnchor, setIsSelectionToolbarVisible, setSelectionState])
 
   // Check if current site is disabled
   const isSiteDisabled = selectionToolbar.disabledSelectionToolbarPatterns?.some((pattern) =>

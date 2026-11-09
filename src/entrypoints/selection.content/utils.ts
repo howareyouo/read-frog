@@ -17,8 +17,6 @@ export interface ContextSnapshot {
   paragraphs: string[]
 }
 
-type SelectionRangeSource = SelectionRangeSnapshot
-
 type ParagraphOwner = Element | ShadowRoot
 
 const ZERO_WIDTH_CHAR_REGEX = /\u200B/g
@@ -54,7 +52,7 @@ function normalizeParagraphText(value: string) {
   return value.replace(ZERO_WIDTH_CHAR_REGEX, "").replace(WHITESPACE_REGEX, " ").trim()
 }
 
-export function createRangeSnapshot(rangeSource: SelectionRangeSource): SelectionRangeSnapshot {
+export function createRangeSnapshot(rangeSource: SelectionRangeSnapshot): SelectionRangeSnapshot {
   return {
     startContainer: rangeSource.startContainer,
     startOffset: rangeSource.startOffset,
@@ -171,7 +169,7 @@ function readSelectionRangeSnapshots(selection: Selection | null) {
   }
 
   const composedSelection = selection as Selection & {
-    getComposedRanges?: (options?: { shadowRoots?: ShadowRoot[] }) => SelectionRangeSource[]
+    getComposedRanges?: (options?: { shadowRoots?: ShadowRoot[] }) => SelectionRangeSnapshot[]
   }
 
   if (typeof composedSelection.getComposedRanges === "function") {
@@ -304,14 +302,16 @@ function findParagraphOwner(node: Node | null): ParagraphOwner | null {
   return semanticFallback
 }
 
+function rejectEmptyTextNode(node: Node) {
+  return normalizeParagraphText(node.textContent ?? "") === ""
+    ? NodeFilter.FILTER_REJECT
+    : NodeFilter.FILTER_ACCEPT
+}
+
 function extractOwnerText(owner: ParagraphOwner) {
   const textParts: string[] = []
   const walker = document.createTreeWalker(owner, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      return normalizeParagraphText(node.textContent ?? "") === ""
-        ? NodeFilter.FILTER_REJECT
-        : NodeFilter.FILTER_ACCEPT
-    },
+    acceptNode: rejectEmptyTextNode,
   })
 
   let currentNode = walker.nextNode()
@@ -354,11 +354,7 @@ function collectParagraphOwners(rangeSnapshots: SelectionRangeSnapshot[]) {
 
     const traversalRoot = getTraversalRoot(rangeSnapshot)
     const walker = document.createTreeWalker(traversalRoot, NodeFilter.SHOW_TEXT, {
-      acceptNode(node) {
-        return normalizeParagraphText(node.textContent ?? "") === ""
-          ? NodeFilter.FILTER_REJECT
-          : NodeFilter.FILTER_ACCEPT
-      },
+      acceptNode: rejectEmptyTextNode,
     })
 
     let currentNode = walker.nextNode()

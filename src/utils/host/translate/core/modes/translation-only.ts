@@ -61,14 +61,6 @@ import {
 
 let virtualTranslationOnlyGenerationSequence = 0
 
-function translateTextForAction(
-  text: string,
-  textFormat: "plain" | "html",
-  forceRetranslation: boolean = false,
-): Promise<string> {
-  return translateTextForPage(text, textFormat, { forceRetranslation })
-}
-
 /**
  * A run's own translationOnly wrapper, scoped to the run: the insertion code
  * only ever places the wrapper as a sibling within the run or appends it into
@@ -468,11 +460,9 @@ async function translateTranslationOnlyRun(
     // its tags intact.
     const deepLXProviderKey = getDeepLXHtmlAttributeProviderKey(config)
     const translateLegacyHtml = async () => {
-      const translatedHtml = await translateTextForAction(
-        protectedHtml.legacyRequestHtml,
-        "html",
+      const translatedHtml = await translateTextForPage(protectedHtml.legacyRequestHtml, "html", {
         forceRetranslation,
-      )
+      })
       return translatedHtml ? protectedHtml.restoreLegacy(translatedHtml) : translatedHtml
     }
     const translateRequest = async () => {
@@ -486,11 +476,9 @@ async function translateTranslationOnlyRun(
       }
 
       try {
-        const translatedHtml = await translateTextForAction(
-          protectedHtml.requestHtml,
-          "html",
+        const translatedHtml = await translateTextForPage(protectedHtml.requestHtml, "html", {
           forceRetranslation,
-        )
+        })
         if (!translatedHtml) {
           if (deepLXProviderKey) {
             finishDeepLXHtmlAttributeProbe(deepLXProviderKey, ownedDeepLXProbe, "unknown")

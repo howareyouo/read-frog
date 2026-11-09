@@ -18,23 +18,15 @@ export function areSamePageTranslationOrigin(from: string, to: string): boolean 
 }
 
 export function matchDomainPattern(url: string, pattern: string): boolean {
+  let urlObj: URL
   try {
-    new URL(url)
+    urlObj = new URL(url)
   } catch {
     return false
   }
 
-  const urlObj = new URL(url)
   const hostname = urlObj.hostname.toLowerCase()
   const patternLower = pattern.toLowerCase().trim()
 
-  if (hostname === patternLower) {
-    return true
-  }
-
-  if (hostname.endsWith(`.${patternLower}`)) {
-    return true
-  }
-
-  return false
+  return hostname === patternLower || hostname.endsWith(`.${patternLower}`)
 }

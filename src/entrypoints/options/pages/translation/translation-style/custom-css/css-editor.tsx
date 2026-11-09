@@ -5,7 +5,7 @@
  * persists `customCSS` as-is ("" included) to keep the user's formatting.
  */
 import { useAtom } from "jotai"
-import { useContext, useState } from "react"
+import { useState } from "react"
 import { CustomCssEditor } from "@/entrypoints/options/components/custom-css-editor"
 import { configFieldsAtomMap } from "@/utils/atoms/config"
 

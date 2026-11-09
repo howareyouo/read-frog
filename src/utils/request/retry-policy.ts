@@ -124,12 +124,10 @@ export function getRequestErrorMeta(error: unknown): RequestErrorMeta {
 }
 
 export function getRetryAfterMs(meta: RequestErrorMeta, now = Date.now()): number | undefined {
-  const directRetryAfterMs = normalizeNonNegativeNumber(meta.retryAfterMs)
-  if (directRetryAfterMs !== undefined) {
-    return directRetryAfterMs
-  }
-
-  return getRetryAfterMsFromHeaders(meta.responseHeaders, now)
+  return (
+    normalizeNonNegativeNumber(meta.retryAfterMs) ??
+    getRetryAfterMsFromHeaders(meta.responseHeaders, now)
+  )
 }
 
 function getHeaderValue(headers: unknown, key: string): string | undefined {
@@ -155,8 +153,7 @@ function getHeaderValue(headers: unknown, key: string): string | undefined {
 }
 
 export function isRateLimitRequestError(error: unknown): boolean {
-  const meta = getRequestErrorMeta(error)
-  return meta.kind === "rate-limit" || meta.statusCode === 429
+  return isRateLimitRequestErrorMeta(getRequestErrorMeta(error))
 }
 
 export const defaultRequestRetryPolicy: RequestRetryPolicy = {

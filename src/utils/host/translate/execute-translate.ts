@@ -49,7 +49,7 @@ export async function executeTranslate<TContext>(
   const { provider } = providerConfig
   let translatedText = ""
 
-  if (isNonAPIProvider(provider)) {
+  if (isNonAPIProvider(provider) || isPureAPIProvider(provider)) {
     const { sourceLang, targetLang } = resolveLangPair(langConfig)
     if (provider === "google-translate") {
       translatedText = await googleTranslate(preparedText, sourceLang, targetLang, {
@@ -62,10 +62,7 @@ export async function executeTranslate<TContext>(
         textFormat: options?.textFormat,
         signal: options?.signal,
       })
-    }
-  } else if (isPureAPIProvider(provider)) {
-    const { sourceLang, targetLang } = resolveLangPair(langConfig)
-    if (provider === "deeplx") {
+    } else if (provider === "deeplx") {
       translatedText = await deeplxTranslate(preparedText, sourceLang, targetLang, providerConfig, {
         textFormat: options?.textFormat,
         signal: options?.signal,

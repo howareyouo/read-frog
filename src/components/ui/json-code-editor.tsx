@@ -7,7 +7,7 @@
 
 import { BaseCodeEditor, type BaseCodeEditorProps } from "./base-code-editor"
 
-interface JSONCodeEditorProps extends Omit<BaseCodeEditorProps, "language"> {}
+type JSONCodeEditorProps = Omit<BaseCodeEditorProps, "language">
 
 export function JSONCodeEditor({ hasError, ...props }: JSONCodeEditorProps) {
   return <BaseCodeEditor hasError={hasError} {...props} language="json" />

@@ -32,42 +32,22 @@ export function detectConflicts(base: Config, local: Config, remote: Config): Di
       const localChanged = !dequal(localVal, baseVal)
       const remoteChanged = !dequal(remoteVal, baseVal)
 
-      if (localChanged && remoteChanged) {
-        if (dequal(localVal, remoteVal)) {
-          // Both changed to same value - auto apply
-          return localVal
-        }
-        // Both changed to different values - conflict
-        conflicts.push({
-          path: basePath,
-          baseValue: baseVal,
-          localValue: localVal,
-          remoteValue: remoteVal,
-        })
-        // Keep base value until user resolves
-        return baseVal
-      } else if (localChanged) {
-        // Only local changed - track as conflict for user to confirm
-        conflicts.push({
-          path: basePath,
-          baseValue: baseVal,
-          localValue: localVal,
-          remoteValue: remoteVal,
-        })
-        // Keep base value until user resolves
-        return baseVal
-      } else if (remoteChanged) {
-        // Only remote changed - track as conflict for user to confirm
-        conflicts.push({
-          path: basePath,
-          baseValue: baseVal,
-          localValue: localVal,
-          remoteValue: remoteVal,
-        })
-        // Keep base value until user resolves
+      // No change
+      if (!localChanged && !remoteChanged) {
         return baseVal
       }
-      // No change
+      // Both changed to same value - auto apply
+      if (localChanged && remoteChanged && dequal(localVal, remoteVal)) {
+        return localVal
+      }
+      // One side changed, or both changed differently - track as conflict for
+      // user to confirm and keep base value until they resolve
+      conflicts.push({
+        path: basePath,
+        baseValue: baseVal,
+        localValue: localVal,
+        remoteValue: remoteVal,
+      })
       return baseVal
     }
 

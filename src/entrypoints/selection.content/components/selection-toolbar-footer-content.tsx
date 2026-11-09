@@ -57,10 +57,6 @@ export function ContextDetailsButton({
     open: tooltipOpen,
   } = useSelectionTooltipState()
 
-  const handleClick = useCallback(() => {
-    handlePress()
-  }, [handlePress])
-
   return (
     <Popover>
       <SelectionPopoverTooltip
@@ -76,7 +72,7 @@ export function ContextDetailsButton({
                   buttonVariants({ variant: "ghost-secondary", size: "icon-sm" }),
                   className,
                 )}
-                onClick={handleClick}
+                onClick={handlePress}
                 aria-label={buttonLabel}
                 title={buttonLabel}
               />

@@ -335,18 +335,21 @@ export class BatchQueue<T, R, TProvider = unknown> {
         batch.totalCharacters = kept.reduce((sum, task) => sum + this.getCharacters(task.data), 0)
       }
     }
-    if (this.pendingBatchMap.size === 0 && this.nextScheduleTimer) {
-      clearTimeout(this.nextScheduleTimer)
-      this.nextScheduleTimer = null
+    if (this.pendingBatchMap.size === 0) {
+      this.clearScheduleTimer()
     }
     return cancelled
   }
 
-  private schedule() {
+  private clearScheduleTimer() {
     if (this.nextScheduleTimer) {
       clearTimeout(this.nextScheduleTimer)
       this.nextScheduleTimer = null
     }
+  }
+
+  private schedule() {
+    this.clearScheduleTimer()
 
     const now = Date.now()
     const etaMs = this.dispatchGate?.nextDispatchEtaMs() ?? 0
@@ -440,29 +443,31 @@ export class BatchQueue<T, R, TProvider = unknown> {
   private addTaskToBatch(task: BatchTask<T, R>, batchKey: string) {
     const characters = this.getCharacters(task.data)
     const existingBatch = this.pendingBatchMap.get(batchKey)
-
-    if (existingBatch) {
-      const underMin = existingBatch.tasks.length < this.effectiveMinItemsPerBatch()
-      // Below the floor on a min-count-dispatching queue the floor outranks
-      // the size caps (see schedule()): keep absorbing past maxCharacters so
-      // minItemsPerBatch stays reachable when paragraphs are large. The clamp
-      // keeps items below maxItemsPerBatch, so only the character cap can be
-      // exceeded here.
-      const floorBeatsCap = this.minCountDispatches() && underMin
-      const overCap =
-        existingBatch.tasks.length >= this.maxItemsPerBatch ||
-        existingBatch.totalCharacters + characters > this.maxCharactersPerBatch
-      if (floorBeatsCap || !overCap) {
-        existingBatch.tasks.push(task)
-        existingBatch.totalCharacters += characters
-        existingBatch.lastArrivalAtMs = Date.now()
-      } else {
-        this.flushPendingBatchByKey(batchKey)
-        this.createNewPendingBatch(task, batchKey)
-      }
-    } else {
+    if (!existingBatch) {
       this.createNewPendingBatch(task, batchKey)
+      return
     }
+
+    const underMin = existingBatch.tasks.length < this.effectiveMinItemsPerBatch()
+    // Below the floor on a min-count-dispatching queue the floor outranks
+    // the size caps (see schedule()): keep absorbing past maxCharacters so
+    // minItemsPerBatch stays reachable when paragraphs are large. The clamp
+    // keeps items below maxItemsPerBatch, so only the character cap can be
+    // exceeded here.
+    const floorBeatsCap = this.minCountDispatches() && underMin
+    const overCap =
+      existingBatch.tasks.length >= this.maxItemsPerBatch ||
+      existingBatch.totalCharacters + characters > this.maxCharactersPerBatch
+
+    if (overCap && !floorBeatsCap) {
+      this.flushPendingBatchByKey(batchKey)
+      this.createNewPendingBatch(task, batchKey)
+      return
+    }
+
+    existingBatch.tasks.push(task)
+    existingBatch.totalCharacters += characters
+    existingBatch.lastArrivalAtMs = Date.now()
   }
 
   private shouldFlushBatch(batch: PendingBatch<T, R>): boolean {

@@ -374,17 +374,15 @@ async function createTranslationQueues<TContext>(config: TranslationQueueSetupCo
  * storage layer degrades to DEFAULT_CONFIG (loudly logged) instead of leaving
  * every translation message rejected.
  */
-async function loadQueueSetupConfig(
-  queueName: "webpage" | "subtitles",
-  selectConfig: (config: Config) => {
-    requestQueueConfig: RequestQueueConfig
-    batchQueueConfig: BatchQueueConfig
-  },
-): Promise<{
+interface QueueConfigSelection {
   requestQueueConfig: RequestQueueConfig
   batchQueueConfig: BatchQueueConfig
-  configSource: "user" | "default"
-}> {
+}
+
+async function loadQueueSetupConfig(
+  queueName: "webpage" | "subtitles",
+  selectConfig: (config: Config) => QueueConfigSelection,
+): Promise<QueueConfigSelection & { configSource: "user" | "default" }> {
   let config: Config | null = null
   try {
     config = await ensureInitializedConfig()
@@ -409,10 +407,7 @@ function watchQueueConfig(
     requestQueue: RequestQueue
     batchQueue: { setBatchConfig: (config: Partial<BatchQueueRuntimeConfig>) => void }
   }>,
-  selectConfig: (config: Config) => {
-    requestQueueConfig: RequestQueueConfig
-    batchQueueConfig: BatchQueueConfig
-  },
+  selectConfig: (config: Config) => QueueConfigSelection,
 ) {
   let lastAppliedJson: string | null = null
   storage.watch<Config>(CONFIG_STORAGE_ITEM, (newConfig) => {
@@ -526,7 +521,7 @@ export function setUpWebPageTranslationQueue(): void {
       scope,
       isScopeCancelled: (scopeKey) => cancelledScopes.has(scopeKey),
       readCache: (hash) => getValidatedCachedTranslation(hash, text, validateHtmlAttributeMarkers),
-      route: async ({ hash, context, scope }) => {
+      route: async ({ hash, scope }) => {
         let result: string
         if (shouldUseBatchQueue(providerRef)) {
           result = await batchQueue.enqueue({
@@ -539,19 +534,12 @@ export function setUpWebPageTranslationQueue(): void {
             scope,
           })
         } else {
-          // Create thunk based on type and params
           const thunk = (signal?: AbortSignal) =>
-            executeTranslate(
-              text,
-              langConfig,
-              getLocalProviderConfig(providerRef),
-              getTranslatePrompt,
-              {
-                textFormat,
-                preserveLineBreaks,
-                signal,
-              },
-            )
+            executeQueuedTranslation(text, langConfig, providerRef, getTranslatePrompt, {
+              textFormat,
+              preserveLineBreaks,
+              signal,
+            })
           result = await requestQueue.enqueue(thunk, scheduleAt, hash, scope ? [scope] : undefined)
         }
         if (validateHtmlAttributeMarkers) {

@@ -133,10 +133,9 @@ export class PageTranslationManager implements IPageTranslationManager {
   private titleTranslator = new TitleTranslator(() => this.isPageTranslating)
 
   constructor(intersectionOptions: SimpleIntersectionOptions = {}) {
-    if (intersectionOptions.threshold !== undefined) {
-      if (intersectionOptions.threshold < 0 || intersectionOptions.threshold > 1) {
-        throw new Error("IntersectionObserver threshold must be between 0 and 1")
-      }
+    const { threshold } = intersectionOptions
+    if (threshold !== undefined && (threshold < 0 || threshold > 1)) {
+      throw new Error("IntersectionObserver threshold must be between 0 and 1")
     }
 
     this.intersectionOptions = {
@@ -548,11 +547,26 @@ export class PageTranslationManager implements IPageTranslationManager {
         return !ancestor || ancestor === element || !element.contains(ancestor)
       },
     )
-    if (innerTopLevelParagraphs.length === 0) {
-      // Unsplittable giant (no nested paragraphs) — observe it whole.
+    if (!this.shouldSplitGiantParagraph(element, innerTopLevelParagraphs, config)) {
       observer.observe(element)
       return
     }
+    for (const paragraph of innerTopLevelParagraphs) {
+      this.observeParagraphUnit(paragraph, walkId, config, depth + 1)
+    }
+  }
+
+  /**
+   * Whether a giant paragraph is observed as its nested paragraph units rather
+   * than whole.
+   */
+  private shouldSplitGiantParagraph(
+    element: HTMLElement,
+    innerTopLevelParagraphs: HTMLElement[],
+    config: Config,
+  ): boolean {
+    // Unsplittable giant (no nested paragraphs) — observe it whole.
+    if (innerTopLevelParagraphs.length === 0) return false
     if (
       // Bounded by the very thing #1881 measures as harm: how many units one
       // intersection enqueues. Above the cap, keeping viewport gating beats
@@ -566,27 +580,20 @@ export class PageTranslationManager implements IPageTranslationManager {
       element !== element.ownerDocument.body &&
       !canSplitGiantWithoutStrandingOwnText(element)
     ) {
-      observer.observe(element)
-      return
+      return false
     }
-    if (!canSplitParagraphIntoDescendants(element, innerTopLevelParagraphs, config)) {
-      // A newline-preserving flow (X note tweet: pre-wrap div of inline
-      // rich-text <span> paragraphs,
-      // https://x.com/davidjpark96/status/1789773192435060737) must not be
-      // split when the container-level virtual-paragraph plan can segment it
-      // instead — per-span observation translates each span as one blob,
-      // destroying the blank-line paragraph structure.
-      // Both modes now have such a plan, but they need different things from
-      // it, which is why the decision lives in canSplitParagraphIntoDescendants
-      // rather than here: bilingual can interleave a wrapper at any boundary,
-      // while translationOnly has to cut the units apart into whole nodes and
-      // therefore keeps per-span observation for the plans it cannot express.
-      observer.observe(element)
-      return
-    }
-    for (const paragraph of innerTopLevelParagraphs) {
-      this.observeParagraphUnit(paragraph, walkId, config, depth + 1)
-    }
+    // A newline-preserving flow (X note tweet: pre-wrap div of inline
+    // rich-text <span> paragraphs,
+    // https://x.com/davidjpark96/status/1789773192435060737) must not be
+    // split when the container-level virtual-paragraph plan can segment it
+    // instead — per-span observation translates each span as one blob,
+    // destroying the blank-line paragraph structure.
+    // Both modes now have such a plan, but they need different things from
+    // it, which is why the decision lives in canSplitParagraphIntoDescendants
+    // rather than here: bilingual can interleave a wrapper at any boundary,
+    // while translationOnly has to cut the units apart into whole nodes and
+    // therefore keeps per-span observation for the plans it cannot express.
+    return canSplitParagraphIntoDescendants(element, innerTopLevelParagraphs, config)
   }
 
   /**
@@ -767,24 +774,7 @@ export class PageTranslationManager implements IPageTranslationManager {
 
     for (const rec of hostRecords) {
       if (rec.type === "childList") {
-        // Collect added elements first; the walk is the expensive part.
-        const addedEls: HTMLElement[] = []
-        rec.addedNodes.forEach((node) => {
-          if (isHTMLElement(node)) {
-            this.addWalkBlockedElements(node, config)
-            this.observeIsolatedDescendantsMutations(node)
-            addedEls.push(node)
-          }
-        })
-        // A batch can add an ancestor and its descendant together (e.g. an
-        // SPA route container with its whole subtree). Walking the outer
-        // subtree already labels the inner one, so skip the inner walk — it
-        // would otherwise re-traverse (and re-`getComputedStyle`) the same
-        // elements up to once per nested node.
-        for (const node of addedEls) {
-          if (addedEls.some((other) => other !== node && other.contains(node))) continue
-          void this.observeTopLevelParagraphs(node, config, { chunked: true })
-        }
+        this.handleAddedSubtrees(rec, config)
       } else if (isWalkabilityAttributeMutation(rec)) {
         const el = rec.target
         if (isHTMLElement(el) && this.didChangeToWalkable(el, config)) {
@@ -798,6 +788,27 @@ export class PageTranslationManager implements IPageTranslationManager {
         this.retranslateChangedSource(source, config, sessionVersion),
       ),
     )
+  }
+
+  /**
+   * Walk the subtrees an SPA-style batch inserted: register new shadow roots
+   * and walkability state first, then label them.
+   */
+  private handleAddedSubtrees(record: MutationRecord, config: Config): void {
+    const addedEls = [...record.addedNodes].filter(isHTMLElement)
+    for (const node of addedEls) {
+      this.addWalkBlockedElements(node, config)
+      this.observeIsolatedDescendantsMutations(node)
+    }
+    // A batch can add an ancestor and its descendant together (e.g. an SPA
+    // route container with its whole subtree). Walking the outer subtree
+    // already labels the inner one, so skip the inner walk — it would
+    // otherwise re-traverse (and re-`getComputedStyle`) the same elements up
+    // to once per nested node.
+    for (const node of addedEls) {
+      if (addedEls.some((other) => other !== node && other.contains(node))) continue
+      void this.observeTopLevelParagraphs(node, config, { chunked: true })
+    }
   }
 
   private async retranslateChangedSource(

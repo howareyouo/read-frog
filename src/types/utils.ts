@@ -10,14 +10,3 @@ export function pick<T extends object, K extends readonly (keyof T)[]>(
   }
   return res
 }
-
-export function omit<T extends object, K extends readonly (keyof T)[]>(
-  obj: T,
-  keys: K,
-): Omit<T, K[number]> {
-  const res = { ...obj }
-  for (const key of keys) {
-    delete (res as any)[key]
-  }
-  return res
-}

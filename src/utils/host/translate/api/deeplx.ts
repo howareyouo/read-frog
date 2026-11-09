@@ -38,22 +38,18 @@ export async function deeplxTranslate(
     ...(options?.textFormat === "html" ? { tag_handling: "html" } : {}),
   })
 
-  const fetchResponse = await fetchDirect(url, requestBody, options?.signal)
-
-  return parseDeepLXResponse(fetchResponse)
-}
-
-async function fetchDirect(url: string, body: string, signal?: AbortSignal) {
-  return await httpFetch(
+  const fetchResponse = await httpFetch(
     url,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body,
-      signal,
+      body: requestBody,
+      signal: options?.signal,
     },
     "DeepLX translation",
   )
+
+  return parseDeepLXResponse(fetchResponse)
 }
 
 async function parseDeepLXResponse(resp: {

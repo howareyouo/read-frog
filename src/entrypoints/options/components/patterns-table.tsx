@@ -1,4 +1,4 @@
-import { useContext, useState } from "react"
+import { useState } from "react"
 import { Icon } from "@/components/icons/icon"
 import { Button } from "@/components/ui/base-ui/button"
 import { Input } from "@/components/ui/base-ui/input"
@@ -59,12 +59,6 @@ export function PatternsTable({
     setInputValue("")
   }
 
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") {
-      handleAddPattern()
-    }
-  }
-
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <div className="flex items-center gap-2">
@@ -72,7 +66,11 @@ export function PatternsTable({
           placeholder={placeholderText}
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
-          onKeyDown={handleKeyPress}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              handleAddPattern()
+            }
+          }}
         />
         <Button size="icon" variant="outline" onClick={handleAddPattern}>
           <Icon icon="tabler:plus" />

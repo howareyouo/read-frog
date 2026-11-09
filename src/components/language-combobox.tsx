@@ -1,6 +1,6 @@
 import type { LangCodeISO6393 } from "@read-frog/definitions"
 import type { ComponentProps } from "react"
-import { useContext, useMemo } from "react"
+import { useMemo } from "react"
 import { Button } from "@/components/ui/base-ui/button"
 import {
   Combobox,
@@ -46,6 +46,7 @@ export function LanguageCombobox({
     () => getLanguageItems(detectedLangCode, autoLabel),
     [detectedLangCode, autoLabel],
   )
+  const resolvedPlaceholder = placeholder ?? i18n.t("translationHub.searchLanguages")
 
   return (
     <Combobox
@@ -69,11 +70,11 @@ export function LanguageCombobox({
       >
         {/* `ComboboxValue` renders no element of its own, so both children below land
             directly in the trigger's flex row. */}
-        <ComboboxValue placeholder={placeholder ?? i18n.t("translationHub.searchLanguages")}>
+        <ComboboxValue placeholder={resolvedPlaceholder}>
           {(item: LanguageItem | null) => (
             <>
               <span className="min-w-0 flex-1 truncate text-left">
-                {item?.label ?? placeholder ?? i18n.t("translationHub.searchLanguages")}
+                {item?.label ?? resolvedPlaceholder}
               </span>
               {/* The auto row is named after a real language, so without the badge the
                   trigger reads exactly like that language pinned by hand. */}
@@ -83,10 +84,7 @@ export function LanguageCombobox({
         </ComboboxValue>
       </ComboboxTrigger>
       <ComboboxContent>
-        <ComboboxInput
-          showTrigger={false}
-          placeholder={placeholder ?? i18n.t("translationHub.searchLanguages")}
-        />
+        <ComboboxInput showTrigger={false} placeholder={resolvedPlaceholder} />
         <ComboboxList>
           {(item: LanguageItem) => (
             <ComboboxItem key={item.value} value={item}>

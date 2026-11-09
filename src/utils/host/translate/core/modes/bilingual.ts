@@ -29,7 +29,10 @@ import {
 } from "../../dom/translation-cleanup"
 import { insertTranslatedNodeIntoWrapper } from "../../dom/translation-insertion"
 import { findPreviousTranslatedWrapperInside } from "../../dom/translation-wrapper"
-import { insertVirtualParagraphWrappers } from "../../dom/virtual-paragraph-insertion"
+import {
+  insertVirtualParagraphWrappers,
+  type VirtualParagraphWrapperEntry,
+} from "../../dom/virtual-paragraph-insertion"
 import { translateTextForPage } from "../../translate-variants"
 import { getTranslatedTextAndRemoveSpinner } from "../../ui/spinner"
 import { isNumericContent } from "../../ui/translation-utils"
@@ -77,14 +80,12 @@ async function filterVirtualParagraphUnits(
   units: VirtualParagraphUnit[],
   config: Config,
 ): Promise<VirtualParagraphUnit[]> {
-  const included = await Promise.all(
-    units.map(async (unit) => !(await isParagraphFilteredOut(unit.text, config))),
-  )
-  return units.filter((_, index) => included[index])
+  const filtered = await Promise.all(units.map((unit) => isParagraphFilteredOut(unit.text, config)))
+  return units.filter((_, index) => !filtered[index])
 }
 
 async function translateVirtualParagraph(
-  entry: ReturnType<typeof insertVirtualParagraphWrappers>["inserted"][number],
+  entry: VirtualParagraphWrapperEntry,
   spinner: HTMLElement,
   group: VirtualParagraphGroup,
   nodes: ChildNode[],
@@ -200,9 +201,9 @@ async function translateVirtualParagraphs(
     return { unit, wrapper }
   })
 
-  let inserted: ReturnType<typeof insertVirtualParagraphWrappers>["inserted"]
+  let inserted: VirtualParagraphWrapperEntry[]
   try {
-    ;({ inserted } = insertVirtualParagraphWrappers(entries, group.splitRecords))
+    inserted = insertVirtualParagraphWrappers(entries, group.splitRecords).inserted
   } catch (error) {
     disposeVirtualParagraphGroup(group)
     throw error
@@ -243,6 +244,15 @@ export async function translateNodesBilingualMode(
   }
 
   const layoutSource = transNodes.at(-1)!
+  const retranslate = () =>
+    translateNodesBilingualMode(
+      nodes,
+      walkId,
+      config,
+      toggle,
+      forceBlockTranslation,
+      forceRetranslation,
+    )
   const virtualLayoutSource =
     transNodes.length === 1 && isHTMLElement(layoutSource) && isBlockTransNode(layoutSource)
       ? layoutSource
@@ -343,14 +353,7 @@ export async function translateNodesBilingualMode(
         return
       }
       releaseNodesFromTranslation(nodes)
-      return translateNodesBilingualMode(
-        nodes,
-        walkId,
-        config,
-        toggle,
-        forceBlockTranslation,
-        forceRetranslation,
-      )
+      return retranslate()
     }
 
     // After a translationOnly session, an in-place-swapped paragraph has no
@@ -406,14 +409,7 @@ export async function translateNodesBilingualMode(
       unregisterBilingualTranslationState(bilingualState)
       if (shouldRetry) {
         releaseNodesFromTranslation(nodes)
-        return translateNodesBilingualMode(
-          nodes,
-          walkId,
-          config,
-          toggle,
-          forceBlockTranslation,
-          forceRetranslation,
-        )
+        return retranslate()
       }
       return
     }
@@ -452,13 +448,15 @@ export async function translateNodesBilingualMode(
       insertionTarget.appendChild(translatedWrapperNode)
     }
 
-    if (isHTMLElement(layoutSource) && layoutSource.contains(translatedWrapperNode)) {
-      if (bilingualState) {
+    if (bilingualState) {
+      const wrapperInsideLayoutSource =
+        isHTMLElement(layoutSource) && layoutSource.contains(translatedWrapperNode)
+      if (wrapperInsideLayoutSource) {
         attachBilingualTranslationWrapper(bilingualState, translatedWrapperNode)
+      } else {
+        unregisterBilingualTranslationState(bilingualState)
+        bilingualState = undefined
       }
-    } else if (bilingualState) {
-      unregisterBilingualTranslationState(bilingualState)
-      bilingualState = undefined
     }
     const isCurrent = () =>
       bilingualState

@@ -187,10 +187,8 @@ function getSelectedTrackVssId(selectedTrack: any): string | null {
   if (typeof baseUrl !== "string" || baseUrl.length === 0) return null
 
   try {
-    return (
-      new URL(baseUrl, window.location.origin).searchParams.get("vssId") ??
-      new URL(baseUrl, window.location.origin).searchParams.get("vss_id")
-    )
+    const baseUrlParams = new URL(baseUrl, window.location.origin).searchParams
+    return baseUrlParams.get("vssId") ?? baseUrlParams.get("vss_id")
   } catch {
     return null
   }

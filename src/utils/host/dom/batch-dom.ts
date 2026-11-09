@@ -54,20 +54,6 @@ class DOMBatcher {
       this.scheduleFlush()
     }
   }
-
-  /**
-   * Force flush all pending operations immediately
-   */
-  flushImmediate(): void {
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId)
-      this.rafId = null
-    }
-    // Keep flushing until all operations (including newly queued ones) are complete
-    while (this.operations.length > 0) {
-      this.flush()
-    }
-  }
 }
 
 // Singleton instance for the entire application

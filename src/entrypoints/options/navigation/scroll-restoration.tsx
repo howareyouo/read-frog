@@ -64,7 +64,7 @@ export function ScrollRestoration() {
  *
  * @param previousPathname - The pathname of the render before this one, `null` on first render.
  */
-export function resolveScrollTarget({
+function resolveScrollTarget({
   navigationType,
   savedOffset,
   pathname,

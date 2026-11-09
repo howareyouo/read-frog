@@ -4,7 +4,7 @@ import type { ItemInstance } from "@headless-tree/core"
 import { Slot } from "@radix-ui/react-slot"
 import { IconChevronDown, IconSquareMinus, IconSquarePlus } from "@tabler/icons-react"
 import * as React from "react"
-import { useContext, useMemo } from "react"
+import { useMemo } from "react"
 import { cn } from "@/utils/styles/utils"
 
 type ToggleIconType = "chevron" | "plus-minus"
@@ -70,6 +70,11 @@ interface TreeItemProps<T = any> extends React.HTMLAttributes<HTMLButtonElement>
   asChild?: boolean
 }
 
+/** headless-tree methods are optional on some item shapes; missing ones become no attribute. */
+function readItemFlag(read: (() => boolean) | undefined) {
+  return typeof read === "function" ? read() || false : undefined
+}
+
 function TreeItem<T = any>({
   item,
   className,
@@ -108,17 +113,11 @@ function TreeItem<T = any>({
           "z-10 ps-(--tree-padding) outline-hidden select-none not-last:pb-0.5 focus:z-20 data-disabled:pointer-events-none data-disabled:opacity-50",
           className,
         )}
-        data-focus={typeof item.isFocused === "function" ? item.isFocused() || false : undefined}
-        data-folder={typeof item.isFolder === "function" ? item.isFolder() || false : undefined}
-        data-selected={
-          typeof item.isSelected === "function" ? item.isSelected() || false : undefined
-        }
-        data-drag-target={
-          typeof item.isDragTarget === "function" ? item.isDragTarget() || false : undefined
-        }
-        data-search-match={
-          typeof item.isMatchingSearch === "function" ? item.isMatchingSearch() || false : undefined
-        }
+        data-focus={readItemFlag(item.isFocused)}
+        data-folder={readItemFlag(item.isFolder)}
+        data-selected={readItemFlag(item.isSelected)}
+        data-drag-target={readItemFlag(item.isDragTarget)}
+        data-search-match={readItemFlag(item.isMatchingSearch)}
         aria-expanded={item.isExpanded()}
         {...otherProps}
       >
@@ -130,6 +129,26 @@ function TreeItem<T = any>({
 
 interface TreeItemLabelProps<T = any> extends React.HTMLAttributes<HTMLSpanElement> {
   item?: ItemInstance<T>
+}
+
+function TreeItemToggleIcon<T>({
+  item,
+  toggleIconType,
+}: {
+  item: ItemInstance<T>
+  toggleIconType?: ToggleIconType
+}) {
+  if (toggleIconType !== "plus-minus") {
+    return (
+      <IconChevronDown className="size-4 text-muted-foreground in-aria-[expanded=false]:-rotate-90" />
+    )
+  }
+
+  const SquareIcon = item.isExpanded() ? IconSquareMinus : IconSquarePlus
+
+  return (
+    <SquareIcon className="size-3.5 text-muted-foreground" stroke="currentColor" strokeWidth="1" />
+  )
 }
 
 function TreeItemLabel<T = any>({
@@ -160,24 +179,7 @@ function TreeItemLabel<T = any>({
       )}
       {...props}
     >
-      {item.isFolder() &&
-        (toggleIconType === "plus-minus" ? (
-          item.isExpanded() ? (
-            <IconSquareMinus
-              className="size-3.5 text-muted-foreground"
-              stroke="currentColor"
-              strokeWidth="1"
-            />
-          ) : (
-            <IconSquarePlus
-              className="size-3.5 text-muted-foreground"
-              stroke="currentColor"
-              strokeWidth="1"
-            />
-          )
-        ) : (
-          <IconChevronDown className="size-4 text-muted-foreground in-aria-[expanded=false]:-rotate-90" />
-        ))}
+      {item.isFolder() && <TreeItemToggleIcon item={item} toggleIconType={toggleIconType} />}
       {children || (typeof item.getItemName === "function" ? item.getItemName() : null)}
     </span>
   )

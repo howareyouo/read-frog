@@ -19,6 +19,16 @@ export interface CSSLintResult {
   errors: CSSLintError[]
 }
 
+function toLintError(error: unknown, message: string): CSSLintError {
+  const { line, column } = error as { line?: number; column?: number }
+  return {
+    message,
+    line: line || 1,
+    column: column || 1,
+    severity: "error",
+  }
+}
+
 /**
  * Lint CSS and return errors
  * Can be used standalone without CodeMirror
@@ -38,13 +48,7 @@ export function lintCSS(css: string): CSSLintResult {
       parseValue: true,
       parseCustomProperty: true,
       onParseError: (error) => {
-        const err = error as any
-        errors.push({
-          message: error.message,
-          line: err.line || 1,
-          column: err.column || 1,
-          severity: "error",
-        })
+        errors.push(toLintError(error, error.message))
       },
     })
 
@@ -52,13 +56,8 @@ export function lintCSS(css: string): CSSLintResult {
     // css-tree can recover from some errors, but we want to report them all
   } catch (error) {
     // Catch fatal parsing errors (e.g., completely broken CSS)
-    const err = error as any
-    errors.push({
-      message: err.message || `Failed to parse CSS: ${(error as Error).message}`,
-      line: err.line || 1,
-      column: err.column || 1,
-      severity: "error",
-    })
+    const message = (error as Error).message
+    errors.push(toLintError(error, message || `Failed to parse CSS: ${message}`))
   }
 
   return {

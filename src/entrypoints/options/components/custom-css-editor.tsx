@@ -97,6 +97,15 @@ export function CustomCssEditor({
   const hasSyntaxError = !syntaxCheck.valid
   const isValidating = value !== debouncedCssInput
   const hasChanges = value !== savedValue
+  const hasDraft = value.trim().length > 0
+  const validationMessage = hasDraft
+    ? getValidationMessage(i18nPrefix, {
+        isValidating,
+        hasSyntaxError,
+        hasLengthError,
+        hasChanges,
+      })
+    : ""
 
   return (
     <Field>
@@ -119,17 +128,7 @@ export function CustomCssEditor({
         className="max-h-[400px] min-h-[200px] overflow-y-auto"
       />
       <DraftEditorFooter
-        message={
-          value.trim().length > 0
-            ? getValidationMessage(
-                i18nPrefix,
-                isValidating,
-                hasSyntaxError,
-                hasLengthError,
-                hasChanges,
-              )
-            : ""
-        }
+        message={validationMessage}
         isValidating={isValidating}
         hasError={hasSyntaxError || hasLengthError}
         hasChanges={hasChanges}
@@ -147,26 +146,27 @@ export function CustomCssEditor({
   )
 }
 
-function getValidationMessage(
-  i18nPrefix: CssEditorI18nPrefix,
-  isValidating: boolean,
-  hasSyntaxError: boolean,
-  hasLengthError: boolean,
-  hasChanges: boolean,
-) {
-  if (isValidating) {
+type ValidationState = {
+  isValidating: boolean
+  hasSyntaxError: boolean
+  hasLengthError: boolean
+  hasChanges: boolean
+}
+
+function getValidationMessage(i18nPrefix: CssEditorI18nPrefix, state: ValidationState) {
+  if (state.isValidating) {
     return editorKey(i18nPrefix, "validation.validating")
   }
 
-  if (hasSyntaxError) {
+  if (state.hasSyntaxError) {
     return editorKey(i18nPrefix, "validation.syntaxError")
   }
 
-  if (hasLengthError) {
+  if (state.hasLengthError) {
     return editorKey(i18nPrefix, "validation.tooLong")
   }
 
-  if (!hasChanges) {
+  if (!state.hasChanges) {
     return editorKey(i18nPrefix, "validation.saved")
   }
 

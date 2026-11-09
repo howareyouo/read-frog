@@ -1,6 +1,6 @@
 import { IconAlertCircle } from "@tabler/icons-react"
 import { useAtomValue, useSetAtom } from "jotai"
-import { useContext, useState } from "react"
+import { useState } from "react"
 import {
   AlertDialog,
   AlertDialogAction,

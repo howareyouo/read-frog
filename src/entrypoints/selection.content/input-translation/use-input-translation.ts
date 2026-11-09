@@ -71,6 +71,18 @@ function showSpinner(element: HTMLElement): () => void {
   }
 }
 
+function readElementText(element: HTMLInputElement | HTMLTextAreaElement | HTMLElement) {
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+    return element.value
+  }
+
+  if (element.isContentEditable) {
+    return element.textContent || ""
+  }
+
+  return null
+}
+
 /**
  * Set text content with undo support using execCommand.
  * This allows Ctrl+Z to restore the original text.
@@ -109,17 +121,13 @@ export function useInputTranslation() {
       }
 
       // Get the text content based on element type
-      let text: string
-      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
-        text = element.value
-      } else if (element.isContentEditable) {
-        text = element.textContent || ""
-      } else {
+      const elementText = readElementText(element)
+      if (elementText === null) {
         return
       }
 
       // Remove trailing whitespace added by space key presses
-      text = text.trim()
+      const text = elementText.trim()
 
       // For input/textarea, trim whitespace immediately (execCommand works reliably).
       // For contenteditable, skip — we'll do a single replacement after translation
@@ -160,14 +168,7 @@ export function useInputTranslation() {
         const translatedText = await translateTextForInput(text, fromLang, toLang)
 
         // Check if element content changed during translation (user input)
-        let currentText: string
-        if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
-          currentText = element.value
-        } else if (element.isContentEditable) {
-          currentText = element.textContent || ""
-        } else {
-          currentText = originalText
-        }
+        const currentText = readElementText(element) ?? originalText
 
         // Only apply translation if content hasn't changed during async operation
         if (currentText.trim() === originalText && translatedText) {

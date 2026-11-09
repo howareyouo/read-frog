@@ -65,14 +65,6 @@ export function useActionEditor() {
   return context
 }
 
-function useRequiredActionEditorCommand(command: "delete") {
-  const action = useActionEditor().actions[command]
-  if (!action) {
-    throw new Error(`ActionEditor.${command} is unavailable in this composition`)
-  }
-  return action
-}
-
 function useActionEditorController(
   action: SelectionToolbarCustomAction,
   deleteAction?: () => Promise<void>,
@@ -189,15 +181,25 @@ function getActionInsertCells() {
   }))
 }
 
-function SystemPromptField({ readOnly }: { readOnly?: boolean }) {
+function TokenTextareaField({
+  name,
+  label,
+  className,
+  readOnly,
+}: {
+  name: "systemPrompt" | "prompt"
+  label: string
+  className: string
+  readOnly?: boolean
+}) {
   const { form } = useActionEditor().state
   return (
-    <form.AppField name="systemPrompt">
+    <form.AppField name={name}>
       {() => (
         <QuickInsertableTextareaFieldAutoSave
           formForSubmit={form}
-          label={i18n.t("options.selectionToolbar.customActions.form.systemPrompt")}
-          className="max-h-80 min-h-36"
+          label={label}
+          className={className}
           insertCells={getActionInsertCells()}
           readOnly={readOnly}
         />
@@ -206,20 +208,25 @@ function SystemPromptField({ readOnly }: { readOnly?: boolean }) {
   )
 }
 
-function PromptField({ readOnly }: { readOnly?: boolean }) {
-  const { form } = useActionEditor().state
+function SystemPromptField({ readOnly }: { readOnly?: boolean }) {
   return (
-    <form.AppField name="prompt">
-      {() => (
-        <QuickInsertableTextareaFieldAutoSave
-          formForSubmit={form}
-          label={i18n.t("options.selectionToolbar.customActions.form.prompt")}
-          className="max-h-80 min-h-28"
-          insertCells={getActionInsertCells()}
-          readOnly={readOnly}
-        />
-      )}
-    </form.AppField>
+    <TokenTextareaField
+      name="systemPrompt"
+      label={i18n.t("options.selectionToolbar.customActions.form.systemPrompt")}
+      className="max-h-80 min-h-36"
+      readOnly={readOnly}
+    />
+  )
+}
+
+function PromptField({ readOnly }: { readOnly?: boolean }) {
+  return (
+    <TokenTextareaField
+      name="prompt"
+      label={i18n.t("options.selectionToolbar.customActions.form.prompt")}
+      className="max-h-80 min-h-28"
+      readOnly={readOnly}
+    />
   )
 }
 
@@ -262,7 +269,10 @@ function CustomizeButton() {
 }
 
 function DeleteButton() {
-  const deleteAction = useRequiredActionEditorCommand("delete")
+  const { delete: deleteAction } = useActionEditor().actions
+  if (!deleteAction) {
+    throw new Error("ActionEditor.delete is unavailable in this composition")
+  }
 
   return (
     <ConfirmActionDialog

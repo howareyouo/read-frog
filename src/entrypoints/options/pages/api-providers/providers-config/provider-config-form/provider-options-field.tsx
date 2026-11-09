@@ -35,12 +35,9 @@ export const ProviderOptionsField = withForm({
       form.setFieldValue("providerOptions", options)
       void form.handleSubmit()
     }
-    const placeholderText = (() => {
-      const recommendedOptions = getRecommendedProviderOptions(modelId ?? "")
-      return recommendedOptions
-        ? JSON.stringify(recommendedOptions, null, 2)
-        : JSON.stringify({ field: "value" }, null, 2)
-    })()
+    const recommendedOptions = getRecommendedProviderOptions(modelId ?? "")
+    // Falls back to a shape hint when the model has no recommendation.
+    const placeholderText = JSON.stringify(recommendedOptions ?? { field: "value" }, null, 2)
 
     return (
       <AutosavedJsonCodeEditorField

@@ -45,8 +45,7 @@ function findDraftEditor(
     }
 
     // Also check stateNode for class components
-    const stateNode = fiber.stateNode
-    const stateNodeProps = (stateNode?.props ?? {}) as Record<string, unknown>
+    const stateNodeProps = (fiber.stateNode?.props ?? {}) as Record<string, unknown>
     if (isDraftEditorState(stateNodeProps.editorState)) {
       return {
         editorState: stateNodeProps.editorState,
@@ -67,15 +66,11 @@ export function replaceDraft(element: Element, text: string): boolean {
   const { editorState, onChange } = editor
   const contentState = editorState.getCurrentContent()
 
-  // Access Draft.js internals through the global module
   // Draft.js exposes ContentState.createFromText and EditorState.push
   // We need to find these constructors from the existing instances
-  const EditorStateProto = Object.getPrototypeOf(editorState)
-  const EditorStateConstructor = EditorStateProto.constructor
+  const EditorStateConstructor = Object.getPrototypeOf(editorState).constructor
 
-  // Draft.js's EditorState has a static `push` method and ContentState has `createFromText`
-  const ContentStateProto = Object.getPrototypeOf(contentState)
-  const ContentStateConstructor = ContentStateProto.constructor
+  const ContentStateConstructor = Object.getPrototypeOf(contentState).constructor
 
   if (
     typeof ContentStateConstructor.createFromText !== "function" ||

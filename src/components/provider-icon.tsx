@@ -1,6 +1,6 @@
 import type { VariantProps } from "class-variance-authority"
 import { cva } from "class-variance-authority"
-import { useContext, useEffect, useReducer, useRef } from "react"
+import { useEffect, useReducer, useRef } from "react"
 import { browser } from "#imports"
 import {
   resolveContentScriptAssetBlob,
@@ -130,17 +130,13 @@ export default function ProviderIcon({
 
     if (!shouldProxyAssetUrl(normalizedLogo)) {
       setResolvedLogo({ kind: "src", src: normalizedLogo })
-      return () => {
-        isCancelled = true
-      }
+      return
     }
 
     setResolvedLogo(null)
 
     if (typeof createImageBitmap !== "function") {
-      return () => {
-        isCancelled = true
-      }
+      return
     }
 
     void resolveContentScriptAssetBlob(normalizedLogo)

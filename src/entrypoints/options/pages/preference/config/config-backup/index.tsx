@@ -42,7 +42,7 @@ export function ConfigBackupPage() {
             </div>
           )}
 
-          {backupsWithMetadata && backupsWithMetadata?.length === 0 && <EmptyState />}
+          {backupsWithMetadata?.length === 0 && <EmptyState />}
           {backupsWithMetadata && backupsWithMetadata?.length > 0 && (
             <>
               <Toolbar />
@@ -65,9 +65,9 @@ export function ConfigBackupPage() {
   )
 }
 
-function Toolbar() {
+function useBackupConfig() {
   const currentConfig = useAtomValue(configAtom)
-  const { mutate: backupConfig, isPending: isBackingUp } = useMutation({
+  return useMutation({
     mutationFn: async () => {
       await addBackup(currentConfig, EXTENSION_VERSION)
     },
@@ -79,6 +79,10 @@ function Toolbar() {
       })
     },
   })
+}
+
+function Toolbar() {
+  const { mutate: backupConfig, isPending: isBackingUp } = useBackupConfig()
   return (
     <div className="flex justify-end">
       <Button size="sm" disabled={isBackingUp} onClick={() => backupConfig()}>
@@ -90,19 +94,7 @@ function Toolbar() {
 }
 
 function EmptyState() {
-  const currentConfig = useAtomValue(configAtom)
-  const { mutate: backupConfig, isPending: isBackingUp } = useMutation({
-    mutationFn: async () => {
-      await addBackup(currentConfig, EXTENSION_VERSION)
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["config-backups"] })
-      toastManager.add({
-        type: "success",
-        title: i18n.t("options.preference.config.backup.backupSuccess"),
-      })
-    },
-  })
+  const { mutate: backupConfig, isPending: isBackingUp } = useBackupConfig()
   return (
     <Empty className="border border-dashed">
       <EmptyHeader>

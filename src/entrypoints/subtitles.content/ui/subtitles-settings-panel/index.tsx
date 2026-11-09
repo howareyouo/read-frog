@@ -1,5 +1,5 @@
 import { useAtom } from "jotai"
-import { useContext, useRef } from "react"
+import { useRef } from "react"
 import { subtitlesSettingsPanelOpenAtom, subtitlesSettingsPanelViewAtom } from "../../atoms"
 import { PanelShell } from "./panel-shell"
 import type { ViewId } from "./views"

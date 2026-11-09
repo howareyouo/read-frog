@@ -51,10 +51,8 @@ class YoutubeCaptionTrackListener {
   // Delayed sync used as a fallback when menu clicks close the panel quickly.
   private clickSyncTimeoutId: ReturnType<typeof setTimeout> | null = null
 
-  // Last observed top-level menu summaries, keyed by stable slot position.
   private lastMenuSummaryMap: Map<string, YoutubeMenuSummarySnapshot> | null = null
 
-  // Last track-like summary snapshot exposed to callers.
   private lastTrackedSelection: YoutubeCaptionTrackSnapshot | null = null
 
   private readonly settingsButtonSelector: string

@@ -55,19 +55,22 @@ export function buildProviderConfigRoute(
   return buildProviderConfigRouteFrom(params, options)
 }
 
-/** The same destination addressed by provider type rather than by id. */
+function readProviderParam(search: string, param: string): string | null {
+  return new URLSearchParams(search).get(param)?.trim() || null
+}
+
 export function getRequestedProviderId(search: string): string | null {
-  const providerId = new URLSearchParams(search).get(PROVIDER_QUERY_PARAM)?.trim()
-  return providerId ? providerId : null
+  return readProviderParam(search, PROVIDER_QUERY_PARAM)
 }
 
 /**
+ * The same destination addressed by provider type rather than by id.
+ *
  * Left as a plain string for the caller to validate against `isAPIProvider`: this module is
  * imported by the background and by content scripts, and only the reader needs the provider table.
  */
 export function getRequestedProviderType(search: string): string | null {
-  const providerType = new URLSearchParams(search).get(PROVIDER_TYPE_QUERY_PARAM)?.trim()
-  return providerType ? providerType : null
+  return readProviderParam(search, PROVIDER_TYPE_QUERY_PARAM)
 }
 
 export function shouldHighlightApiKey(search: string): boolean {

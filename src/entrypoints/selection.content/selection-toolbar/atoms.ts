@@ -5,7 +5,6 @@ import type { Config } from "@/types/config/config"
 import type { SelectionToolbarCustomAction } from "@/types/config/selection-toolbar"
 import { configAtom } from "@/utils/atoms/config"
 import { getFeatureProviders } from "@/utils/constants/feature-providers"
-import { findSelectionToolbarAction } from "@/utils/custom-actions"
 import type {
   CustomActionProviderRef,
   SelectionTranslationProviderRef,
@@ -98,52 +97,28 @@ export interface SelectionToolbarCustomActionRequestSlice {
   provider: CustomActionProviderRef | null
 }
 
-function createSelectionToolbarTranslateRequestSliceAtom() {
-  return selectAtom(
-    configAtom,
-    (config): SelectionToolbarTranslateRequestSlice => {
-      const providers = getFeatureProviders(config, "selectionTranslation")
-      const providerRefs = providers
-        .map(
-          (id) =>
-            resolveProviderRefForCapability(
-              "selectionTranslation",
-              config.providersConfig,
-              id,
-            ) as SelectionTranslationProviderRef | null,
-        )
-        .filter((ref): ref is SelectionTranslationProviderRef => ref !== null)
+export const selectionToolbarTranslateRequestAtom = selectAtom(
+  configAtom,
+  (config): SelectionToolbarTranslateRequestSlice => {
+    const providers = getFeatureProviders(config, "selectionTranslation")
+    const providerRefs = providers
+      .map(
+        (id) =>
+          resolveProviderRefForCapability(
+            "selectionTranslation",
+            config.providersConfig,
+            id,
+          ) as SelectionTranslationProviderRef | null,
+      )
+      .filter((ref): ref is SelectionTranslationProviderRef => ref !== null)
 
-      return {
-        language: config.language,
-        enableAIContentAware: config.pageTranslation.enableAIContentAware,
-        customPromptsConfig: config.pageTranslation.customPromptsConfig,
-        provider: providerRefs[0] ?? null,
-        providers: providerRefs,
-      }
-    },
-    dequal,
-  )
-}
-
-function _createSelectionToolbarCustomActionRequestSliceAtom(actionId: string) {
-  return selectAtom(
-    configAtom,
-    (config): SelectionToolbarCustomActionRequestSlice => {
-      const candidate = findSelectionToolbarAction(config.selectionToolbar, actionId)
-      const action = candidate && candidate.enabled !== false ? candidate : null
-
-      return {
-        language: config.language,
-        action,
-        provider: action
-          ? resolveProviderRefForCapability("customAction", config.providersConfig, action.provider)
-          : null,
-      }
-    },
-    dequal,
-  )
-}
-
-export const selectionToolbarTranslateRequestAtom =
-  createSelectionToolbarTranslateRequestSliceAtom()
+    return {
+      language: config.language,
+      enableAIContentAware: config.pageTranslation.enableAIContentAware,
+      customPromptsConfig: config.pageTranslation.customPromptsConfig,
+      provider: providerRefs[0] ?? null,
+      providers: providerRefs,
+    }
+  },
+  dequal,
+)

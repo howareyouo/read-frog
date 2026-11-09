@@ -53,13 +53,6 @@ export function ShortcutKeyRecorder({
     endRecording("")
   }, [endRecording])
 
-  const commitShortcut = useCallback(
-    (nextShortcut: string) => {
-      endRecording(nextShortcut)
-    },
-    [endRecording],
-  )
-
   const startRecord = () => {
     if (isRecordingRef.current) {
       return
@@ -117,14 +110,14 @@ export function ShortcutKeyRecorder({
         return
       }
 
-      commitShortcut(normalizedHotkey)
+      endRecording(normalizedHotkey)
     }
 
     document.addEventListener("keydown", handleKeydown, true)
     return () => {
       document.removeEventListener("keydown", handleKeydown, true)
     }
-  }, [cancelRecording, clearShortcut, commitShortcut, inRecording])
+  }, [cancelRecording, clearShortcut, endRecording, inRecording])
 
   const shortcutKey =
     optimisticShortcut !== null && optimisticShortcut !== initialShortcutKey

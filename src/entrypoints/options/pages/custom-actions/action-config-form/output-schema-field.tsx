@@ -62,6 +62,16 @@ function t(key: CustomActionFormKey) {
   return i18n.t(`options.selectionToolbar.customActions.form.${key}`)
 }
 
+function getFieldNameErrorMessage(errorType: "blank" | "duplicate" | undefined) {
+  if (errorType === "blank") {
+    return i18n.t("options.selectionToolbar.customActions.errors.fieldKeyRequired")
+  }
+  if (errorType === "duplicate") {
+    return i18n.t("options.selectionToolbar.customActions.errors.duplicateFieldKey")
+  }
+  return undefined
+}
+
 function FieldDialog({
   field: outputField,
   existingFields,
@@ -88,16 +98,8 @@ function FieldDialog({
     },
   })
 
-  const validateNameField = (value: string) => {
-    const errorType = getOutputSchemaFieldNameError(value, existingFields, outputField.id)
-    if (errorType === "blank") {
-      return i18n.t("options.selectionToolbar.customActions.errors.fieldKeyRequired")
-    }
-    if (errorType === "duplicate") {
-      return i18n.t("options.selectionToolbar.customActions.errors.duplicateFieldKey")
-    }
-    return undefined
-  }
+  const validateNameField = (value: string) =>
+    getFieldNameErrorMessage(getOutputSchemaFieldNameError(value, existingFields, outputField.id))
 
   const customActionInsertCells = SELECTION_TOOLBAR_CUSTOM_ACTION_TOKENS.map((token) => ({
     text: getSelectionToolbarCustomActionTokenCellText(token),
@@ -276,16 +278,11 @@ export const OutputSchemaField = withForm({
             }
 
             for (const outputField of outputSchema) {
-              const errorType = getOutputSchemaFieldNameError(
-                outputField.name,
-                outputSchema,
-                outputField.id,
+              const nameError = getFieldNameErrorMessage(
+                getOutputSchemaFieldNameError(outputField.name, outputSchema, outputField.id),
               )
-              if (errorType === "blank") {
-                return i18n.t("options.selectionToolbar.customActions.errors.fieldKeyRequired")
-              }
-              if (errorType === "duplicate") {
-                return i18n.t("options.selectionToolbar.customActions.errors.duplicateFieldKey")
+              if (nameError) {
+                return nameError
               }
             }
 

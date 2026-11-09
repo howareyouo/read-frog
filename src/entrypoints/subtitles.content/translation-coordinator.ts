@@ -295,12 +295,10 @@ export class TranslationCoordinator {
     // it keeps the old window — cue under the playhead included — so such
     // configs still translate.
     const activeCue = findActiveCue(fragments, currentTimeMs)
-    const earliestStart =
-      lookAheadMs > TRANSLATE_LEAD_MS && !this.nearZonePending
-        ? currentTimeMs + TRANSLATE_LEAD_MS
-        : activeCue
-          ? activeCue.start
-          : currentTimeMs
+    const skipNearZone = lookAheadMs > TRANSLATE_LEAD_MS && !this.nearZonePending
+    const earliestStart = skipNearZone
+      ? currentTimeMs + TRANSLATE_LEAD_MS
+      : (activeCue?.start ?? currentTimeMs)
     const batch: SubtitlesFragment[] = []
     for (
       let index = lowerBoundByStart(fragments, earliestStart);
@@ -342,6 +340,21 @@ export class TranslationCoordinator {
     return this.active && runId === this.runId
   }
 
+  private markTranslated(fragments: SubtitlesFragment[]) {
+    fragments.forEach((f) => {
+      this.translatingStarts.delete(f.start)
+      this.translatedStarts.add(f.start)
+      this.rememberIdentity(f)
+    })
+  }
+
+  // Starts that disappeared or were recut mid-request should not stay "translating".
+  private releaseTranslatingStarts(fragments: SubtitlesFragment[]) {
+    fragments.forEach((f) => {
+      this.translatingStarts.delete(f.start)
+    })
+  }
+
   private async applyTranslationResult(
     batch: SubtitlesFragment[],
     runId: number,
@@ -358,9 +371,7 @@ export class TranslationCoordinator {
       if (!this.isCurrentRun(runId)) return
       const [valid] = this.filterIdentityValid([fragment])
       if (!valid) return
-      this.translatingStarts.delete(valid.start)
-      this.translatedStarts.add(valid.start)
-      this.rememberIdentity(valid)
+      this.markTranslated([valid])
       this.onTranslated([valid])
       this.updateLoadingStateAt(this.getCurrentVideoTimeMs(requestedTimeMs), this.getFragments())
     }
@@ -380,15 +391,8 @@ export class TranslationCoordinator {
       // Only accept results whose cue identity still matches the current fragment list.
       const stillValid = this.filterIdentityValid(translated)
 
-      stillValid.forEach((f) => {
-        this.translatingStarts.delete(f.start)
-        this.translatedStarts.add(f.start)
-        this.rememberIdentity(f)
-      })
-      // Starts that disappeared or were recut mid-request should not stay "translating".
-      batch.forEach((f) => {
-        this.translatingStarts.delete(f.start)
-      })
+      this.markTranslated(stillValid)
+      this.releaseTranslatingStarts(batch)
       this.onTranslated(stillValid)
 
       const latestTimeMs = this.getCurrentVideoTimeMs(requestedTimeMs)
@@ -399,10 +403,7 @@ export class TranslationCoordinator {
         return
       }
 
-      // Starts that disappeared or were recut mid-request should not stay "translating".
-      batch.forEach((f) => {
-        this.translatingStarts.delete(f.start)
-      })
+      this.releaseTranslatingStarts(batch)
 
       // Same identity gate as the success path: never bookkeep or publish recut/stale cues.
       const stillValid = this.filterIdentityValid(batch)

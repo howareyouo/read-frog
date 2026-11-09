@@ -180,6 +180,10 @@ function areCompatibleDetectedCodes(
   return textCode === metadataCode || (metadataCode === "cmn-Hant" && textCode === "cmn")
 }
 
+function metadataResult(code: LangCodeISO6393): PageLanguageDetectionResult {
+  return { detectedCodeOrUnd: code, detectionSource: "metadata" }
+}
+
 export async function detectPageLanguageLightweight(
   doc: Document = document,
 ): Promise<PageLanguageDetectionResult> {
@@ -196,10 +200,7 @@ export async function detectPageLanguageLightweight(
   const textForDetection = [doc.title, collectPageTextSample(doc.body)].filter(Boolean).join("\n\n")
 
   if (metadataCode && textForDetection.trim().length < MIN_TEXT_LENGTH_FOR_METADATA_VERIFICATION) {
-    return {
-      detectedCodeOrUnd: metadataCode,
-      detectionSource: "metadata",
-    }
+    return metadataResult(metadataCode)
   }
 
   const { code, source } = await detectLanguageWithSource(textForDetection, {
@@ -207,10 +208,7 @@ export async function detectPageLanguageLightweight(
   })
 
   if (metadataCode && (code === "und" || areCompatibleDetectedCodes(metadataCode, code))) {
-    return {
-      detectedCodeOrUnd: metadataCode,
-      detectionSource: "metadata",
-    }
+    return metadataResult(metadataCode)
   }
 
   return {

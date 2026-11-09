@@ -53,11 +53,10 @@ export async function getLanguageModelForConfig(
 
   let provider: ProviderLike
   if (isOpenAICompatibleLLMProviderConfig(providerConfig)) {
-    const matchedConfig = providerConfig
-    const apiKey = credential?.apiKey ?? matchedConfig.apiKey
+    const apiKey = credential?.apiKey ?? providerConfig.apiKey
     provider = createOpenAICompatible({
-      name: matchedConfig.provider,
-      baseURL: matchedConfig.baseURL,
+      name: providerConfig.provider,
+      baseURL: providerConfig.baseURL,
       supportsStructuredOutputs: true,
       ...(apiKey && { apiKey }),
       ...(headers && { headers }),

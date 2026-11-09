@@ -489,7 +489,7 @@ export function isBilingualTranslationStateCurrent(state: BilingualTranslationSt
   if (state.wrapper === null) {
     return (
       bilingualRegistry.isPending(state) &&
-      collectHostText(state.layoutSource, new Set()) === state.sourceTextContent
+      collectHostText(state.layoutSource, EMPTY_WRAPPER_SET) === state.sourceTextContent
     )
   }
 
@@ -546,24 +546,8 @@ export function getVirtualParagraphGroupForWrapper(
   return virtualParagraphRegistry.getWrapper(wrapper)
 }
 
-export function isVirtualParagraphGroupCurrent(
-  group: VirtualParagraphGroup,
-  wrapper?: HTMLElement,
-): boolean {
-  if (
-    group.status !== "active" ||
-    virtualParagraphRegistry.getSource(group.layoutSource) !== group ||
-    !group.layoutSource.isConnected
-  ) {
-    return false
-  }
-
-  if (collectHostText(group.layoutSource, group.wrappers) !== group.sourceTextContent) return false
-
-  const splitRecordsBySource = new Map(
-    group.splitRecords.map((record) => [record.source, record] as const),
-  )
-  for (const { source, parent, originalValue, createdTails } of group.splitRecords) {
+function areSplitRecordsIntact(splitRecords: TextSplitRecord[]): boolean {
+  for (const { source, parent, originalValue, createdTails } of splitRecords) {
     const fragments = [source, ...createdTails]
     let previousIndex = -1
     for (const fragment of fragments) {
@@ -574,7 +558,13 @@ export function isVirtualParagraphGroupCurrent(
     }
     if (fragments.map((fragment) => fragment.data).join("") !== originalValue) return false
   }
+  return true
+}
 
+function areSourceSnapshotsIntact(group: VirtualParagraphGroup): boolean {
+  const splitRecordsBySource = new Map(
+    group.splitRecords.map((record) => [record.source, record] as const),
+  )
   for (const { source, parent, value } of group.sourceSnapshots) {
     if (source.parentNode !== parent || !source.isConnected) return false
 
@@ -589,12 +579,36 @@ export function isVirtualParagraphGroupCurrent(
       return false
     }
   }
+  return true
+}
 
-  for (let index = 1; index < group.sourceSnapshots.length; index += 1) {
-    const previous = group.sourceSnapshots[index - 1]!.source
-    const current = group.sourceSnapshots[index]!.source
-    if (!(previous.compareDocumentPosition(current) & 4)) return false
+function areSourceSnapshotsInDocumentOrder(snapshots: VirtualParagraphSourceSnapshot[]): boolean {
+  for (let index = 1; index < snapshots.length; index += 1) {
+    const previous = snapshots[index - 1]!.source
+    const current = snapshots[index]!.source
+    if (!(previous.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      return false
+    }
   }
+  return true
+}
+
+export function isVirtualParagraphGroupCurrent(
+  group: VirtualParagraphGroup,
+  wrapper?: HTMLElement,
+): boolean {
+  if (
+    group.status !== "active" ||
+    virtualParagraphRegistry.getSource(group.layoutSource) !== group ||
+    !group.layoutSource.isConnected
+  ) {
+    return false
+  }
+
+  if (collectHostText(group.layoutSource, group.wrappers) !== group.sourceTextContent) return false
+  if (!areSplitRecordsIntact(group.splitRecords)) return false
+  if (!areSourceSnapshotsIntact(group)) return false
+  if (!areSourceSnapshotsInDocumentOrder(group.sourceSnapshots)) return false
 
   const isOwnedWrapper = (candidate: HTMLElement) => {
     const placement = group.wrapperPlacements.get(candidate)

@@ -11,6 +11,8 @@ import {
 } from "@/utils/host/translate/core/translation-state"
 
 const SELF_NODE_CLASSES = [CONTENT_WRAPPER_CLASS, REACT_SHADOW_HOST_CLASS, SPINNER_CLASS]
+/** Must match the attributeFilter of the page manager's MutationObserver. */
+const WALKABILITY_ATTRIBUTES = new Set<string | null>(["style", "class", "hidden", "aria-hidden"])
 
 export function isExtensionUtilityNode(node: Node): boolean {
   return isHTMLElement(node) && SELF_NODE_CLASSES.some((cls) => node.classList.contains(cls))
@@ -58,11 +60,5 @@ export function isSelfInflictedRecord(record: MutationRecord): boolean {
 }
 
 export function isWalkabilityAttributeMutation(record: MutationRecord): boolean {
-  return (
-    record.type === "attributes" &&
-    (record.attributeName === "style" ||
-      record.attributeName === "class" ||
-      record.attributeName === "hidden" ||
-      record.attributeName === "aria-hidden")
-  )
+  return record.type === "attributes" && WALKABILITY_ATTRIBUTES.has(record.attributeName)
 }

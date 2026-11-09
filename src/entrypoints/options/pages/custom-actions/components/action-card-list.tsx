@@ -108,7 +108,7 @@ export function CustomActionCardList() {
             list={customActions}
             setList={handleReorder}
             className="flex flex-col gap-4 pt-2"
-            renderItem={(action) => <CustomActionCard action={action} />}
+            renderItem={(action) => <ActionCard action={action} />}
           />
         </EntityListRail>
       )}
@@ -117,61 +117,41 @@ export function CustomActionCardList() {
         <h3 className="px-1 text-xs font-medium text-muted-foreground">
           {i18n.t("options.selectionToolbar.customActions.builtIn" as never)}
         </h3>
-        <BuiltInDictionaryCard action={builtInDictionary} />
+        <ActionCard action={builtInDictionary} isBuiltIn />
       </section>
     </div>
   )
 }
 
-function BuiltInDictionaryCard({ action }: { action: SelectionToolbarCustomAction }) {
+/**
+ * Both rails show the same row: the built-in dictionary and the user's own actions differ only
+ * in the icon slot's wrapper and the id attribute the built-in carries.
+ */
+function ActionCard({
+  action,
+  isBuiltIn = false,
+}: {
+  action: SelectionToolbarCustomAction
+  isBuiltIn?: boolean
+}) {
   const [selectionToolbarConfig, setSelectionToolbarConfig] = useAtom(
     configFieldsAtomMap.selectionToolbar,
   )
   const [selectedCustomActionId, setSelectedCustomActionId] = useAtom(selectedCustomActionIdAtom)
+  const icon = (
+    <Icon icon={action.icon} className="size-4 shrink-0 text-zinc-600 dark:text-zinc-300" />
+  )
 
   return (
     <EntityListItem.Root
-      data-action-id={BUILT_IN_DICTIONARY_ACTION_ID}
+      data-action-id={isBuiltIn ? BUILT_IN_DICTIONARY_ACTION_ID : undefined}
       selected={selectedCustomActionId === action.id}
       className={action.enabled === false ? "opacity-70" : undefined}
       onClick={() => setSelectedCustomActionId(action.id)}
     >
       <EntityListItem.Content>
         <EntityListItem.Identity>
-          <Icon icon={action.icon} className="size-4 shrink-0 text-zinc-600 dark:text-zinc-300" />
-          <span className="truncate text-sm font-medium">{action.name}</span>
-        </EntityListItem.Identity>
-        <EntityListItem.Toggle
-          aria-label={action.name}
-          checked={action.enabled !== false}
-          onCheckedChange={(enabled) => {
-            void setSelectionToolbarConfig(
-              patchSelectionToolbarAction(selectionToolbarConfig, action.id, { enabled }),
-            )
-          }}
-        />
-      </EntityListItem.Content>
-    </EntityListItem.Root>
-  )
-}
-
-function CustomActionCard({ action }: { action: SelectionToolbarCustomAction }) {
-  const [selectionToolbarConfig, setSelectionToolbarConfig] = useAtom(
-    configFieldsAtomMap.selectionToolbar,
-  )
-  const [selectedCustomActionId, setSelectedCustomActionId] = useAtom(selectedCustomActionIdAtom)
-
-  return (
-    <EntityListItem.Root
-      selected={selectedCustomActionId === action.id}
-      className={action.enabled === false ? "opacity-70" : undefined}
-      onClick={() => setSelectedCustomActionId(action.id)}
-    >
-      <EntityListItem.Content>
-        <EntityListItem.Identity>
-          <div className="size-4">
-            <Icon icon={action.icon} className="size-4 shrink-0 text-zinc-600 dark:text-zinc-300" />
-          </div>
+          {isBuiltIn ? icon : <div className="size-4">{icon}</div>}
           <span className="truncate text-sm font-medium">{action.name}</span>
         </EntityListItem.Identity>
         <EntityListItem.Toggle

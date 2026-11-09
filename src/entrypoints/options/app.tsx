@@ -1,5 +1,5 @@
 import type { ComponentType } from "react"
-import { lazy, Suspense, useContext } from "react"
+import { lazy, Suspense } from "react"
 import { Route, Routes } from "react-router"
 import { ROUTE_DEFS } from "./app-sidebar/nav-items"
 

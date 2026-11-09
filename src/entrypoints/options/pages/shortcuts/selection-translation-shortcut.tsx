@@ -2,6 +2,7 @@ import { useAtom } from "jotai"
 import { configFieldsAtomMap } from "@/utils/atoms/config"
 import { DEFAULT_SELECTION_TRANSLATION_SHORTCUT_KEY } from "@/utils/constants/translate"
 import { i18n } from "@/utils/i18n"
+import { deepmerge } from "@/utils/merge"
 import { ShortcutConfigItem } from "./shortcut-config-item"
 
 export function SelectionTranslationShortcut() {
@@ -16,16 +17,9 @@ export function SelectionTranslationShortcut() {
       description={i18n.t("options.shortcuts.selectionTranslation.description")}
       shortcut={shortcut}
       onChange={(nextShortcut) => {
-        void setSelectionToolbar({
-          ...selectionToolbar,
-          features: {
-            ...selectionToolbar.features,
-            translate: {
-              ...selectionToolbar.features.translate,
-              shortcut: nextShortcut,
-            },
-          },
-        })
+        void setSelectionToolbar(
+          deepmerge(selectionToolbar, { features: { translate: { shortcut: nextShortcut } } }),
+        )
       }}
     />
   )

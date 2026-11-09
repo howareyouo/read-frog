@@ -7,6 +7,8 @@ import { CONFIG_SCHEMA_VERSION } from "@/utils/constants/config"
 import { getRandomUUID } from "@/utils/crypto-polyfill"
 import { logger } from "@/utils/logger"
 
+const BACKUP_IDS_STORAGE_KEY = "local:backup_ids"
+
 /**
  * Generate a unique ID for a backup based on timestamp
  */
@@ -19,7 +21,7 @@ function generateBackupId(timestamp: number): string {
  * Get all backups sorted by timestamp (newest first)
  */
 export async function getAllBackupsWithMetadata(): Promise<Array<ConfigBackupWithMetadata>> {
-  const backupIds = (await storage.getItem<string[]>("local:backup_ids")) ?? []
+  const backupIds = (await storage.getItem<string[]>(BACKUP_IDS_STORAGE_KEY)) ?? []
 
   const backups: Array<ConfigBackupWithMetadata> = []
 
@@ -44,18 +46,14 @@ export async function isSameAsLatestBackup(
   configSchemaVersion: number,
 ): Promise<boolean> {
   const backupsWithMetadata = await getAllBackupsWithMetadata()
-  if (backupsWithMetadata.length === 0) {
-    return false
-  }
-
-  const latestBackupWithMetadata = backupsWithMetadata[0]
+  const latestBackup = backupsWithMetadata[0]
 
   // Compare schema version
-  if (latestBackupWithMetadata!.schemaVersion !== configSchemaVersion) {
+  if (!latestBackup || latestBackup.schemaVersion !== configSchemaVersion) {
     return false
   }
 
-  return dequal(latestBackupWithMetadata!.config, config)
+  return dequal(latestBackup.config, config)
 }
 
 /**
@@ -74,7 +72,7 @@ export async function addBackup(config: Config, extensionVersion: string): Promi
     }
 
     // Get current backup IDs
-    const backupIds = (await storage.getItem<string[]>("local:backup_ids")) ?? []
+    const backupIds = (await storage.getItem<string[]>(BACKUP_IDS_STORAGE_KEY)) ?? []
 
     // Add new backup ID to the beginning
     backupIds.unshift(backupId)
@@ -94,7 +92,7 @@ export async function addBackup(config: Config, extensionVersion: string): Promi
     await storage.setMeta(`local:${backupId}`, { createdAt: timestamp, extensionVersion })
 
     // Update backup IDs list
-    await storage.setItem("local:backup_ids", backupIds)
+    await storage.setItem(BACKUP_IDS_STORAGE_KEY, backupIds)
 
     logger.info("Backup created:", backupId)
   } catch (error) {
@@ -108,10 +106,10 @@ export async function addBackup(config: Config, extensionVersion: string): Promi
  */
 export async function removeBackup(backupId: string): Promise<void> {
   try {
-    const backupIds = (await storage.getItem<string[]>("local:backup_ids")) ?? []
+    const backupIds = (await storage.getItem<string[]>(BACKUP_IDS_STORAGE_KEY)) ?? []
 
     const updatedIds = backupIds.filter((id: string) => id !== backupId)
-    await storage.setItem("local:backup_ids", updatedIds)
+    await storage.setItem(BACKUP_IDS_STORAGE_KEY, updatedIds)
     await storage.removeItem(`local:${backupId}`, { removeMeta: true })
 
     logger.info("Backup removed:", backupId)

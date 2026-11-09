@@ -16,7 +16,10 @@ import {
   buildSelectionToolbarCustomActionSystemPrompt,
   replaceSelectionToolbarCustomActionPromptTokens,
 } from "../custom-action-prompt"
-import type { SelectionToolbarInlineError } from "../inline-error"
+import type {
+  SelectionToolbarInlineError,
+  SelectionToolbarPrecheckErrorCode,
+} from "../inline-error"
 import { createSelectionToolbarPrecheckError } from "../inline-error"
 import { useStreamingLlmTask } from "../use-streaming-llm-task"
 
@@ -103,6 +106,15 @@ function stringifyExecutionRequestKey(value: Record<string, unknown>) {
   return JSON.stringify(normalizeExecutionKeyValue(value))
 }
 
+function createCustomActionPlanError(
+  code: SelectionToolbarPrecheckErrorCode,
+): CustomActionExecutionPlan {
+  return {
+    error: createSelectionToolbarPrecheckError("customAction", code),
+    executionContext: null,
+  }
+}
+
 export function buildCustomActionExecutionPlan(
   customActionRequest: SelectionToolbarCustomActionRequestSlice,
   cleanSelection: string,
@@ -112,32 +124,20 @@ export function buildCustomActionExecutionPlan(
   const action = customActionRequest.action
 
   if (!action) {
-    return {
-      error: createSelectionToolbarPrecheckError("customAction", "actionUnavailable"),
-      executionContext: null,
-    }
+    return createCustomActionPlanError("actionUnavailable")
   }
 
   if (!cleanSelection) {
-    return {
-      error: createSelectionToolbarPrecheckError("customAction", "missingSelection"),
-      executionContext: null,
-    }
+    return createCustomActionPlanError("missingSelection")
   }
 
   const provider = customActionRequest.provider
   if (!provider) {
-    return {
-      error: createSelectionToolbarPrecheckError("customAction", "providerUnavailable"),
-      executionContext: null,
-    }
+    return createCustomActionPlanError("providerUnavailable")
   }
 
   if (!provider.config.enabled) {
-    return {
-      error: createSelectionToolbarPrecheckError("customAction", "providerDisabled"),
-      executionContext: null,
-    }
+    return createCustomActionPlanError("providerDisabled")
   }
 
   if (webPageContext === undefined) {

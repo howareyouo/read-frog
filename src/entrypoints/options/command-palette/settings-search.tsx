@@ -1,5 +1,5 @@
 import { useAtom } from "jotai"
-import { useContext, useEffect, useMemo, useRef } from "react"
+import { useEffect, useRef } from "react"
 import { useLocation, useNavigate } from "react-router"
 import {
   Command,
@@ -23,6 +23,20 @@ function tSearchKey(key: string) {
   return i18n.t(key as never)
 }
 
+/** The search rows grouped under the page heading they belong to. */
+const SEARCH_ITEMS_BY_PAGE = (() => {
+  const groups = new Map<(typeof SEARCH_ITEMS)[number]["pageKey"], typeof SEARCH_ITEMS>()
+  for (const item of SEARCH_ITEMS) {
+    const existing = groups.get(item.pageKey)
+    if (existing) {
+      existing.push(item)
+    } else {
+      groups.set(item.pageKey, [item])
+    }
+  }
+  return groups
+})()
+
 export function SettingsSearch() {
   const [open, setOpen] = useAtom(commandPaletteOpenAtom)
   const navigate = useNavigate()
@@ -39,19 +53,6 @@ export function SettingsSearch() {
     document.addEventListener("keydown", handleKeyDown)
     return () => document.removeEventListener("keydown", handleKeyDown)
   }, [setOpen])
-
-  const groupedItems = useMemo(() => {
-    const groups = new Map<(typeof SEARCH_ITEMS)[number]["pageKey"], typeof SEARCH_ITEMS>()
-    for (const item of SEARCH_ITEMS) {
-      const existing = groups.get(item.pageKey)
-      if (existing) {
-        existing.push(item)
-      } else {
-        groups.set(item.pageKey, [item])
-      }
-    }
-    return groups
-  }, [])
 
   useEffect(() => {
     const sectionId = getSectionIdFromSearch(search)
@@ -94,7 +95,7 @@ export function SettingsSearch() {
         <CommandInput placeholder={i18n.t("options.commandPalette.placeholder")} />
         <CommandList>
           <CommandEmpty>{i18n.t("options.commandPalette.noResults")}</CommandEmpty>
-          {Array.from(groupedItems.entries(), ([pageKey, items]) => (
+          {Array.from(SEARCH_ITEMS_BY_PAGE.entries(), ([pageKey, items]) => (
             <CommandGroup key={pageKey} heading={tSearchKey(pageKey)}>
               {items.map((item) => (
                 <CommandItem

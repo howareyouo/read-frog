@@ -83,6 +83,21 @@ function supportsConstructableStyleSheets(
   }
 }
 
+// Cache write before adoption, so concurrent callers cannot both build a sheet
+// for the same root.
+function getOrAdoptStyleSheet(
+  root: StyleRoot & { adoptedStyleSheets: CSSStyleSheet[] },
+  cache: WeakMap<StyleRoot, CSSStyleSheet>,
+): CSSStyleSheet {
+  let sheet = cache.get(root)
+  if (!sheet) {
+    sheet = new CSSStyleSheet()
+    cache.set(root, sheet)
+    root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet]
+  }
+  return sheet
+}
+
 function injectStyleElement(root: StyleRoot, id: string, cssText: string): void {
   const container = isDocumentRoot(root) ? root.head : root
   let styleElement = root.querySelector<HTMLStyleElement>(`#${id}`)
@@ -156,14 +171,7 @@ const siteRuleCSSMap = new WeakMap<StyleRoot, CSSStyleSheet>()
  */
 export async function ensureSiteRuleCSS(root: StyleRoot, cssText: string): Promise<void> {
   if (supportsConstructableStyleSheets(root)) {
-    let sheet = siteRuleCSSMap.get(root)
-    if (!sheet) {
-      sheet = new CSSStyleSheet()
-      // Set in map first to prevent race condition with concurrent calls
-      siteRuleCSSMap.set(root, sheet)
-      root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet]
-    }
-    await sheet.replace(cssText)
+    await getOrAdoptStyleSheet(root, siteRuleCSSMap).replace(cssText)
   } else {
     injectStyleElement(root, SITE_RULE_STYLE_ID, cssText)
   }
@@ -196,14 +204,7 @@ const subtitlesCustomCSSMap = new WeakMap<StyleRoot, CSSStyleSheet>()
  */
 export async function ensureSubtitlesCustomCSS(root: StyleRoot, cssText: string): Promise<void> {
   if (supportsConstructableStyleSheets(root)) {
-    let sheet = subtitlesCustomCSSMap.get(root)
-    if (!sheet) {
-      sheet = new CSSStyleSheet()
-      // Set in map first to prevent race condition with concurrent calls
-      subtitlesCustomCSSMap.set(root, sheet)
-      root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet]
-    }
-    await sheet.replace(cssText)
+    await getOrAdoptStyleSheet(root, subtitlesCustomCSSMap).replace(cssText)
   } else {
     injectStyleElement(root, SUBTITLES_CUSTOM_STYLE_ID, cssText)
   }
@@ -241,14 +242,7 @@ export async function ensureCustomCSS(root: StyleRoot, cssText: string): Promise
   }
 
   if (supportsConstructableStyleSheets(root)) {
-    let sheet = customCSSMap.get(root)
-    if (!sheet) {
-      sheet = new CSSStyleSheet()
-      // Set in map first to prevent race condition with concurrent calls
-      customCSSMap.set(root, sheet)
-      root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet]
-    }
-    await sheet.replace(cssText)
+    await getOrAdoptStyleSheet(root, customCSSMap).replace(cssText)
   } else {
     injectStyleElement(root, CUSTOM_STYLE_ID, cssText)
   }

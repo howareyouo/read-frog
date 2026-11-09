@@ -26,16 +26,18 @@ async function getInputWebPagePromptContext(
     return undefined
   }
 
+  const webTitle = document.title || ""
+  const webDescription = getDocumentDescription(document)
   const webContent = truncateWebPageContent(document.body?.textContent || "")
-  if (!(document.title || "").trim() || !webContent.trim()) {
+  if (!webTitle.trim() || !webContent.trim()) {
     return undefined
   }
 
   const webSummary = await getOrGenerateWebPageSummary(
     {
       url: window.location.href,
-      webTitle: document.title || "",
-      webDescription: getDocumentDescription(document),
+      webTitle,
+      webDescription,
       webContent,
     },
     serializeProviderRef(providerConfig),
@@ -43,8 +45,8 @@ async function getInputWebPagePromptContext(
   )
 
   return {
-    webTitle: document.title || "",
-    webDescription: getDocumentDescription(document),
+    webTitle,
+    webDescription,
     webContent,
     webSummary: webSummary ?? undefined,
   }

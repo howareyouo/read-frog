@@ -15,13 +15,11 @@ function flushPendingFragment(
   currentText: string,
   currentStart: number,
   lastSegEnd: number,
-): boolean {
+): void {
   const trimmed = currentText.trim()
   if (trimmed && !isSpecialTag(trimmed)) {
     pushFragmentClamped(result, { text: trimmed, start: currentStart, end: lastSegEnd })
-    return true
   }
-  return false
 }
 
 /**
@@ -47,46 +45,36 @@ export function parseScrollingAsrSubtitles(
   let isFirstSeg = true
   let pendingSplit = false
 
+  const commitPending = () => {
+    if (!pendingSplit || !currentText) return
+    flushPendingFragment(result, currentText, currentStart, lastSegEnd)
+    currentText = ""
+    isFirstSeg = true
+    pendingSplit = false
+  }
+
   for (const event of events) {
     // Separator: update end time and output if pending split
     if (event.aAppend === 1) {
       if (currentText) {
         lastSegEnd = event.tStartMs + (event.dDurationMs || 0)
-
-        if (pendingSplit) {
-          flushPendingFragment(result, currentText, currentStart, lastSegEnd)
-          currentText = ""
-          isFirstSeg = true
-          pendingSplit = false
-        }
+        commitPending()
       }
       continue
     }
 
     if (!event.segs || event.segs.length === 0) continue
 
-    // If pending split and starting new event, output current fragment first
-    if (pendingSplit && currentText) {
-      flushPendingFragment(result, currentText, currentStart, lastSegEnd)
-      currentText = ""
-      isFirstSeg = true
-      pendingSplit = false
-    }
+    commitPending()
 
     const segs = event.segs
     for (let i = 0; i < segs.length; i++) {
-      const seg = segs[i]
-      const text = seg!.utf8 || ""
-      const offsetMs = seg!.tOffsetMs || 0
+      const seg = segs[i]!
+      const text = seg.utf8 || ""
+      const offsetMs = seg.tOffsetMs || 0
       const segStart = event.tStartMs + offsetMs
 
-      // If pending split and this is a new seg, output current fragment first
-      if (pendingSplit && currentText) {
-        flushPendingFragment(result, currentText, currentStart, lastSegEnd)
-        currentText = ""
-        isFirstSeg = true
-        pendingSplit = false
-      }
+      commitPending()
 
       if (isFirstSeg && text.trim()) {
         currentStart = segStart

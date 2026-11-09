@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { useContext, useId } from "react"
+import { useId } from "react"
 import { cn } from "@/utils/styles/utils"
 
 interface GradientBackgroundProps {

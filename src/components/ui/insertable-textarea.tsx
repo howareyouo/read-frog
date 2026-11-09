@@ -17,8 +17,7 @@ interface InsertCell {
   description: string
 }
 
-interface QuickInsertableTextareaProps extends Omit<React.ComponentProps<"textarea">, "ref"> {
-  ref?: React.Ref<InsertableTextareaHandle>
+interface QuickInsertableTextareaProps extends InsertableTextareaProps {
   insertCells?: InsertCell[]
   cellsClassName?: string
   cellClassName?: string

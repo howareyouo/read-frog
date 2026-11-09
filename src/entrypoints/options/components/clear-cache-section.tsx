@@ -1,5 +1,5 @@
 import { IconTrash } from "@tabler/icons-react"
-import { useContext, useState } from "react"
+import { useState } from "react"
 import { ConfirmActionDialog } from "@/components/ui/confirm-action-dialog"
 import type { I18nKey } from "@/utils/i18n"
 import { i18n } from "@/utils/i18n"

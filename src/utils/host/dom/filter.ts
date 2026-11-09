@@ -256,16 +256,22 @@ function isPlainTextDocumentPre(element: HTMLElement, config: Config): boolean {
   return !dontWalkTagsExplicitAdds?.has("PRE")
 }
 
-// https://github.com/mengxi-ream/read-frog/issues/940
-function isInsideContentContainer(element: HTMLElement): boolean {
-  let current: HTMLElement | null = element.parentElement
-  while (current) {
-    if (current.tagName === "ARTICLE" || current.tagName === "MAIN") {
-      return true
-    }
-    current = current.parentElement
+function hasAncestorMatching(
+  element: HTMLElement,
+  matchesAncestor: (ancestor: HTMLElement) => boolean,
+): boolean {
+  for (let current = element.parentElement; current; current = current.parentElement) {
+    if (matchesAncestor(current)) return true
   }
   return false
+}
+
+// https://github.com/mengxi-ream/read-frog/issues/940
+function isInsideContentContainer(element: HTMLElement): boolean {
+  return hasAncestorMatching(
+    element,
+    (ancestor) => ancestor.tagName === "ARTICLE" || ancestor.tagName === "MAIN",
+  )
 }
 
 export function isDontWalkIntoAndDontTranslateAsChildElement(
@@ -410,12 +416,5 @@ export function isTranslatedContentNode(node: Node): boolean {
  * Check if an element has an ancestor that should not be walked into
  */
 export function hasNoWalkAncestor(element: HTMLElement, config: Config): boolean {
-  let current: HTMLElement | null = element.parentElement
-  while (current) {
-    if (isWalkBlockedElement(current, config)) {
-      return true
-    }
-    current = current.parentElement
-  }
-  return false
+  return hasAncestorMatching(element, (ancestor) => isWalkBlockedElement(ancestor, config))
 }

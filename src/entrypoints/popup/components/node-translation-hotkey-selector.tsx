@@ -34,10 +34,6 @@ function HotkeyDisplay({ hotkey }: { hotkey: (typeof HOTKEYS)[number] }) {
 export default function NodeTranslationHotkeySelector() {
   const [translateConfig, setTranslateConfig] = useAtom(configFieldsAtomMap.pageTranslation)
 
-  const handleNodeTranslationEnabledChange = async (checked: boolean) => {
-    await setTranslateConfig(deepmerge(translateConfig, { node: { enabled: checked } }))
-  }
-
   return (
     <div className="flex items-center justify-between gap-2">
       <Select
@@ -67,7 +63,9 @@ export default function NodeTranslationHotkeySelector() {
       </Select>
       <Switch
         checked={translateConfig.node.enabled}
-        onCheckedChange={(checked) => void handleNodeTranslationEnabledChange(checked)}
+        onCheckedChange={(checked) =>
+          void setTranslateConfig(deepmerge(translateConfig, { node: { enabled: checked } }))
+        }
       />
     </div>
   )

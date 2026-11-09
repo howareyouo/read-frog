@@ -124,20 +124,24 @@ function isFullRuntimeAutoInjectUrl(url: string | undefined): url is string {
   )
 }
 
-async function getShouldInjectHostContentIntoTabIframes(
+async function resolveIframeInjectionState(
   tabId: number,
-  existingConfig?: Config | null,
   options: InjectHostContentIntoTabIframesOptions = {},
-): Promise<{ config: Config | null; shouldInject: boolean }> {
-  const requirePageTranslationEnabled = options.requirePageTranslationEnabled ?? true
-  const [isPageTranslationEnabled, config] = await Promise.all([
-    requirePageTranslationEnabled ? getPageTranslationEnabled(tabId) : Promise.resolve(true),
-    existingConfig === undefined ? getLocalConfig() : Promise.resolve(existingConfig),
-  ])
+): Promise<{ config: Config | null; shouldInject: boolean } | undefined> {
+  try {
+    const requirePageTranslationEnabled = options.requirePageTranslationEnabled ?? true
+    const [isPageTranslationEnabled, config] = await Promise.all([
+      requirePageTranslationEnabled ? getPageTranslationEnabled(tabId) : Promise.resolve(true),
+      getLocalConfig(),
+    ])
 
-  return {
-    config,
-    shouldInject: isPageTranslationEnabled,
+    return {
+      config,
+      shouldInject: isPageTranslationEnabled,
+    }
+  } catch (error) {
+    logger.warn("[Background][IframeInjection] Failed to resolve iframe injection state", error)
+    return undefined
   }
 }
 
@@ -235,20 +239,9 @@ export async function injectHostContentIntoTabIframes(
   tabId: number,
   options: InjectHostContentIntoTabIframesOptions = {},
 ) {
-  let config: Config | null
-  let shouldInject: boolean
-  try {
-    ;({ config, shouldInject } = await getShouldInjectHostContentIntoTabIframes(
-      tabId,
-      undefined,
-      options,
-    ))
-  } catch (error) {
-    logger.warn("[Background][IframeInjection] Failed to resolve iframe injection state", error)
-    return
-  }
-
-  if (!shouldInject) return
+  const state = await resolveIframeInjectionState(tabId, options)
+  if (!state?.shouldInject) return
+  const { config } = state
 
   let frames: FrameInfoForSiteControl[]
   try {
@@ -331,16 +324,9 @@ export function setupIframeInjection() {
       return
     }
 
-    let config: Config | null
-    let shouldInject: boolean
-    try {
-      ;({ config, shouldInject } = await getShouldInjectHostContentIntoTabIframes(details.tabId))
-      if (!shouldInject) return
-    } catch (error) {
-      logger.warn("[Background][IframeInjection] Failed to resolve iframe injection state", error)
-      return
-    }
+    const state = await resolveIframeInjectionState(details.tabId)
+    if (!state?.shouldInject) return
 
-    await injectHostContentIntoFrame(details, undefined, config)
+    await injectHostContentIntoFrame(details, undefined, state.config)
   })
 }

@@ -13,29 +13,25 @@ function getToastErrorDescription(error: Error): string | undefined {
   return toUserFacingErrorMessage(error.message)
 }
 
+function reportErrorToast(error: Error, meta?: Record<string, unknown>) {
+  if (meta?.suppressToast) return
+
+  toastManager.add({
+    type: "error",
+    title: getErrorDescription(meta?.errorDescription),
+    description: getToastErrorDescription(error),
+  })
+}
+
 export const queryClient = new QueryClient({
   queryCache: new QueryCache({
     onError: (error, query) => {
-      if (query.meta?.suppressToast) return
-
-      const errorDescription = getErrorDescription(query.meta?.errorDescription)
-      toastManager.add({
-        type: "error",
-        title: errorDescription,
-        description: getToastErrorDescription(error),
-      })
+      reportErrorToast(error, query.meta)
     },
   }),
   mutationCache: new MutationCache({
     onError: (error, _variables, _context, mutation) => {
-      if (mutation.meta?.suppressToast) return
-
-      const errorDescription = getErrorDescription(mutation.meta?.errorDescription)
-      toastManager.add({
-        type: "error",
-        title: errorDescription,
-        description: getToastErrorDescription(error),
-      })
+      reportErrorToast(error, mutation.meta)
     },
   }),
 })

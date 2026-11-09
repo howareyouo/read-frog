@@ -99,15 +99,16 @@ export default function ProviderMultiSelector({
     onChange(toggleId(value, id))
   }
 
-  const handleSelectAll = () => {
+  const handleToggleAll = () => {
+    if (allSelected) {
+      onChange([])
+      return
+    }
+
     // Keep already-selected ids first so ticking "select all" appends the rest
     // instead of reshuffling the existing rotation order.
     const rest = providers.map((provider) => provider.id).filter((id) => !value.includes(id))
     onChange([...value, ...rest])
-  }
-
-  const handleClearAll = () => {
-    onChange([])
   }
 
   return (
@@ -159,7 +160,7 @@ export default function ProviderMultiSelector({
           <button
             type="button"
             className="text-xs text-blue-500 hover:underline"
-            onClick={allSelected ? handleClearAll : handleSelectAll}
+            onClick={handleToggleAll}
           >
             {allSelected
               ? i18n.t("translateService.multiSelect.clearAll")

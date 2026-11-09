@@ -8,6 +8,7 @@ import { mountReactShadowUi } from "./mount-react-shadow-ui"
 export const ShadowWrapperContext = createContext<HTMLElement | null>(null)
 
 const SHADOW_HOST_CLEANUP_KEY = "__reactShadowContainerCleanup"
+const SHADOW_HOST_CLEANED_KEY = "__reactShadowContainerCleaned"
 
 /**
  * Stashes the teardown of a host's React root on the host itself, so code that
@@ -62,9 +63,10 @@ export function createReactShadowHost(
 }
 
 export function removeReactShadowHost(shadowHost: HTMLElement) {
-  if (!(shadowHost as unknown as Record<string, unknown>).__reactShadowContainerCleaned) {
+  const host = shadowHost as unknown as Record<string, unknown>
+  if (!host[SHADOW_HOST_CLEANED_KEY]) {
     getShadowHostCleanup(shadowHost)?.()
-    ;(shadowHost as unknown as Record<string, unknown>).__reactShadowContainerCleaned = true
+    host[SHADOW_HOST_CLEANED_KEY] = true
   }
   shadowHost.remove()
 }

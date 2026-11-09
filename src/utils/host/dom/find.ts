@@ -150,25 +150,24 @@ export function deepQueryAllSelector(
   return result
 }
 
+function shouldKeepNode(child: ChildNode, config: Config): boolean {
+  if (!child.textContent?.trim()) return false
+  if (child.nodeType === Node.TEXT_NODE) return true
+  return isHTMLElement(child) && !isDontWalkIntoAndDontTranslateAsChildElement(child, config)
+}
+
 export function unwrapDeepestOnlyHTMLChild(element: HTMLElement, config: Config) {
   let currentElement = element
-  while (currentElement) {
-    const shouldKeepNode = (child: ChildNode) => {
-      if (!child.textContent?.trim()) return false
-      if (child.nodeType === Node.TEXT_NODE) return true
-      return isHTMLElement(child) && !isDontWalkIntoAndDontTranslateAsChildElement(child, config)
-    }
-
-    const effectiveChildNodes = [...currentElement.childNodes].filter(shouldKeepNode)
-    const effectiveChildren = effectiveChildNodes.filter(
-      (child) => child.nodeType === Node.ELEMENT_NODE,
+  while (true) {
+    const effectiveChildNodes = [...currentElement.childNodes].filter((child) =>
+      shouldKeepNode(child, config),
     )
 
     // Only have one HTML child and no Text Child
-    if (!(effectiveChildren.length === 1 && effectiveChildNodes.length === 1)) break
+    if (effectiveChildNodes.length !== 1) break
 
-    const onlyChildElement = effectiveChildren[0]
-    if (!isHTMLElement(onlyChildElement!)) break
+    const onlyChildElement = effectiveChildNodes[0]
+    if (!onlyChildElement || !isHTMLElement(onlyChildElement)) break
 
     currentElement = onlyChildElement
   }
