@@ -393,7 +393,7 @@ export class BatchQueue<T, R, TProvider = unknown> {
       // subtitles: the request could already be in flight and land inside the
       // look-ahead window instead of at the playhead.
       const holdForComposition = underMin && !gateHasSlot
-      const readyAtMs = this.batchReadyAtMs(batchKey, batch, now, holdForComposition)
+      const readyAtMs = this.batchReadyAtMs(batchKey, batch, holdForComposition)
 
       if (now >= readyAtMs && (underMin || gateHasSlot)) {
         // Below min the gate is ignored: waiting for a slot would not compose
@@ -505,12 +505,12 @@ export class BatchQueue<T, R, TProvider = unknown> {
    *
    * `holdForComposition` (a below-min batch with no dispatch slot to take) is
    * the only case where a far deadline keeps the batch open past its window;
-   * everywhere else the deadline can only cut the wait short.
+   * everywhere else a deadline can only cut the wait short — and a deadline
+   * already missed at batch creation cannot even do that.
    */
   private batchReadyAtMs(
     batchKey: string,
     batch: PendingBatch<T, R>,
-    now: number,
     holdForComposition: boolean,
   ): number {
     // Min-count-dispatching queues run a ROLLING compose window: it closes
@@ -534,9 +534,13 @@ export class BatchQueue<T, R, TProvider = unknown> {
       const holdCapMs = Math.max(byWindow, batch.createdAt + MAX_COMPOSITION_HOLD_MS)
       return Math.min(Math.max(byWindow, dueDispatchMs), holdCapMs)
     }
-    // A deadline already in the past must not wait out the window; one inside
-    // it shortens the wait to exactly the time left.
-    return Math.min(byWindow, Math.max(dueDispatchMs, now))
+    // A deadline that was already missed when the batch was created can no
+    // longer be met, so it must NOT preempt the window: the cue is late either
+    // way, and waiting it out is what lets a burst of arrivals (cold start, a
+    // seek landing) compose into full batches instead of shipping one request
+    // per cue. A deadline still ahead of the batch keeps preempting it, to
+    // exactly the time left.
+    return dueDispatchMs <= batch.createdAt ? byWindow : Math.min(byWindow, dueDispatchMs)
   }
 
   /**

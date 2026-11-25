@@ -61,7 +61,7 @@ vi.mock("@/utils/config/storage", async (importOriginal) => {
 
 const SOURCE = "Hello world, this is the first paragraph."
 
-function makeConfig(): Config {
+function makeConfig(excludeSelectors: string[] = []): Config {
   return {
     ...DEFAULT_CONFIG,
     providersConfig: [
@@ -72,6 +72,12 @@ function makeConfig(): Config {
       providers: ["microsoft"],
       enableTargetLanguageSkip: false,
     },
+    siteRules: {
+      userRules:
+        excludeSelectors.length === 0
+          ? []
+          : [{ id: "test-exclude", matches: "localhost", excludeSelectors }],
+    },
   } as unknown as Config
 }
 
@@ -81,8 +87,10 @@ const { translateNodesBilingualMode, translateNodeTranslationOnlyMode } = await 
   "../translation-modes"
 )
 const {
+  collectSourceTextExcludingWrappers,
   getBilingualTranslationStateForSource,
   getTranslationOnlyAnchorState,
+  isBilingualTranslationStateCurrent,
   MAX_WRAPPER_TAMPER_REPAIRS,
 } = await import("../translation-state")
 
@@ -270,6 +278,42 @@ describe("translateNodesBilingualMode", () => {
     expect(wrapper).not.toBeNull()
     expect(wrapper!.querySelector(`.${TRANSLATION_ERROR_CONTAINER_CLASS}`)).not.toBeNull()
   })
+
+  it("leaves site-rule excluded subtrees out of the request and the host baseline", async () => {
+    // No parentheses in the translation: the request body is re-parsed as HTML
+    // and `译文(` would be escaped into `译文(&lt;p&gt;`.
+    h.translate = (text) => `TRANSLATED ${text}`
+    testConfig = makeConfig([".site-keep"])
+    const p = makeBlockParagraph("")
+    p.append(document.createTextNode("Before "))
+    const excluded = document.createElement("span")
+    excluded.className = "site-keep"
+    excluded.textContent = "Keep me verbatim"
+    p.appendChild(excluded)
+    p.append(document.createTextNode(" after."))
+
+    await translateNodesBilingualMode([p], "walk-1", testConfig)
+    await flushBatch()
+
+    expect(h.sentTexts).toEqual(["Before  after."])
+    const wrapper = p.querySelector(`.${CONTENT_WRAPPER_CLASS}`)
+    expect(wrapper).not.toBeNull()
+    expect(wrapper!.innerHTML).not.toContain("Keep me verbatim")
+
+    // The site editing an excluded subtree is not a change of what we
+    // translated: the state stays current and the next walk sends no request.
+    excluded.textContent = "Site rewrote this"
+    expect(getBilingualTranslationStateForSource(p)).toBeDefined()
+
+    await translateNodesBilingualMode([p], "walk-2", testConfig)
+    await flushBatch()
+
+    expect(excluded.textContent).toBe("Site rewrote this")
+    const state = getBilingualTranslationStateForSource(p)
+    expect(state?.sourceTextContent).toBe("Before  after.")
+    expect(collectSourceTextExcludingWrappers(p, testConfig)).toBe("Before  after.")
+    expect(isBilingualTranslationStateCurrent(state!, testConfig)).toBe(true)
+  })
 })
 
 describe("translateNodeTranslationOnlyMode", () => {
@@ -405,5 +449,36 @@ describe("translateNodeTranslationOnlyMode", () => {
     expect(div.hasAttribute(TRANSLATION_ONLY_ATTRIBUTE)).toBe(false)
     expect(getTranslationOnlyAnchorState(div)).toBeUndefined()
     expect(h.sentTexts).toEqual(["First paragraph text", "Second paragraph text"])
+  })
+
+  it("keeps site-rule excluded subtrees out of the request and the in-place swap", async () => {
+    // The run is unwrapped to the block paragraph's children and the provider
+    // echoes the block root back, so the span the request pruned is a source
+    // element with no target counterpart: alignment must skip it, not bail.
+    // The echo repeats the word before the gap the excluded span left behind.
+    h.translate = (text) => text.replace("Before  after.", "TRANSLATED Before TRANSLATED after.")
+    testConfig = makeConfig([".site-keep"])
+    const p = makeBlockParagraph("")
+    const lead = document.createTextNode("Before ")
+    p.appendChild(lead)
+    const excluded = document.createElement("span")
+    excluded.className = "site-keep"
+    const excludedText = document.createTextNode("Keep me verbatim")
+    excluded.appendChild(excludedText)
+    p.appendChild(excluded)
+    const tail = document.createTextNode(" after.")
+    p.appendChild(tail)
+
+    await translateNodeTranslationOnlyMode([p], "walk-1", testConfig)
+    await flushBatch()
+
+    expect(h.sentTexts).toEqual(["Before  after."])
+    expect(excludedText.data).toBe("Keep me verbatim")
+    expect(lead.data).toContain("TRANSLATED")
+    expect(lead.data).toBe(lead.data.trimEnd())
+    expect(tail.data).toBe("")
+    const state = getTranslationOnlyAnchorState(p)
+    const swappedNodes = state?.swaps.flatMap((swap) => swap.items.map((item) => item.node)) ?? []
+    expect(swappedNodes).not.toContain(excludedText)
   })
 })

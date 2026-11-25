@@ -393,18 +393,44 @@ describe("BatchQueue dueAt-based holding", () => {
     expect(await promise).toBe("a")
   })
 
-  it("does not hold a batch whose due item's deadline has already passed", async () => {
+  it("does not let a missed deadline preempt the accumulation window", async () => {
     const dueAt = Date.now() - 1_000
     const { queue, executed } = createQueue({
       minItemsPerBatch: 5,
       getBatchDueAt: () => dueAt,
     })
-    const promise = queue.enqueue("a")
+    const promises = [queue.enqueue("a"), queue.enqueue("b")]
 
-    // Overdue: the accumulation window is skipped entirely, not just capped.
-    await vi.advanceTimersByTimeAsync(0)
-    expect(executed).toEqual([["a"]])
-    expect(await promise).toBe("a")
+    // Overdue: the deadline can no longer be met, so it must not flush each
+    // arrival on its own — the window still composes the burst.
+    await vi.advanceTimersByTimeAsync(99)
+    expect(executed).toEqual([])
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(executed).toEqual([["a", "b"]])
+    expect(await Promise.all(promises)).toEqual(["a", "b"])
+  })
+
+  it("composes a burst of already-overdue items into full batches", async () => {
+    // Cold start / seek landing enqueues a whole look-ahead window of cues whose
+    // deadlines are already past. Flushing each arrival on its own turned that
+    // burst into one provider request per cue.
+    const dueAt = Date.now() - 1_000
+    const { queue, executed } = createQueue({
+      maxItemsPerBatch: 4,
+      getBatchDueAt: () => dueAt,
+    })
+    const promises = ["a", "b", "c", "d", "e"].map((cue) => queue.enqueue(cue))
+
+    // Size-full batches still go without waiting out the window.
+    expect(executed).toEqual([["a", "b", "c", "d"]])
+
+    await vi.advanceTimersByTimeAsync(99)
+    expect(executed).toEqual([["a", "b", "c", "d"]])
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(executed).toEqual([["a", "b", "c", "d"], ["e"]])
+    expect(await Promise.all(promises)).toEqual(["a", "b", "c", "d", "e"])
   })
 
   it("treats items without a dueAt as deadline-less and keeps the batchDelay cap", async () => {
@@ -521,9 +547,12 @@ describe("BatchQueue accumulation window", () => {
     expect(await first).toBe("a")
 
     // The 20s round trip was learned (1.5x, clamped to the 30s ceiling), so the
-    // next cue with the same 30s lead time is already at its dispatch deadline
-    // and skips the window entirely.
+    // next cue with the same 30s lead time has no reachable deadline left — it
+    // waits out the window instead of preempting it.
     const second = queue.enqueue("b")
+    await vi.advanceTimersByTimeAsync(499)
+    expect(executed).toEqual([["a"]])
+
     await vi.advanceTimersByTimeAsync(1)
     expect(executed).toEqual([["a"], ["b"]])
 

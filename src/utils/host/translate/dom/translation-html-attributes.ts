@@ -1,5 +1,7 @@
+import type { Config } from "@/types/config/config"
 import type { TransNode } from "@/types/dom"
 import { MARK_ATTRIBUTES, NOTRANSLATE_CLASS } from "@/utils/constants/dom-labels"
+import { isSiteRuleExcludedElement } from "../../dom/filter"
 import {
   assertHtmlAttributeMarkerIntegrity,
   HTML_ATTRIBUTE_MARKER,
@@ -151,14 +153,42 @@ function serializeTextNode(node: Text, ownerDoc: Document): string {
   return encoder.innerHTML
 }
 
-function cloneAndCleanNodes(nodes: readonly TransNode[], ownerDoc: Document): HTMLTemplateElement {
+// Site-rule exclusions only. Host opt-outs such as `.notranslate` are folded
+// into the parent translation on purpose (issue #249), so pruning is driven by
+// the user's own exclusion rules — the subtrees the walk never labels.
+function removeExcludedSubtrees(root: DocumentFragment | Element, config: Config): void {
+  for (const child of [...root.childNodes]) {
+    if (child.nodeType !== ELEMENT_NODE) continue
+    const element = child as Element
+    if (isSiteRuleExcludedElement(element as HTMLElement, config)) {
+      element.remove()
+      continue
+    }
+    if (element.localName === "template" && "content" in element) {
+      removeExcludedSubtrees((element as HTMLTemplateElement).content, config)
+    } else {
+      removeExcludedSubtrees(element, config)
+    }
+  }
+}
+
+function cloneAndCleanNodes(
+  nodes: readonly TransNode[],
+  ownerDoc: Document,
+  config: Config,
+): HTMLTemplateElement {
   const template = ownerDoc.createElement("template")
   template.innerHTML = nodes
-    .map((node) =>
-      node.nodeType === Node.TEXT_NODE
-        ? serializeTextNode(node as Text, ownerDoc)
-        : (node as HTMLElement).outerHTML,
-    )
+    .map((node) => {
+      if (node.nodeType === Node.TEXT_NODE) return serializeTextNode(node as Text, ownerDoc)
+      // Excluded subtrees are not translated, so their markup must not reach
+      // the provider either. Serialize first, then prune the parsed copy: the
+      // clone is only an inert document fragment, never the live DOM.
+      const probe = ownerDoc.createElement("template")
+      probe.innerHTML = (node as HTMLElement).outerHTML
+      removeExcludedSubtrees(probe.content, config)
+      return probe.innerHTML
+    })
     .join("")
 
   // Template contents are inert: parsing custom elements here does not run
@@ -200,8 +230,9 @@ function stripUnexpectedAttributes(
 export function protectTranslationHtmlAttributes(
   nodes: readonly TransNode[],
   ownerDoc: Document,
+  config: Config,
 ): ProtectedTranslationHtml {
-  const container = cloneAndCleanNodes(nodes, ownerDoc)
+  const container = cloneAndCleanNodes(nodes, ownerDoc, config)
   const sourceHtml = container.innerHTML
   const comparisonSourceHtml = normalizeHtmlForComparison(sourceHtml, ownerDoc)
   const snapshots = new Map<string, ElementAttributeSnapshot>()

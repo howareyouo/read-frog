@@ -94,7 +94,7 @@ async function translateVirtualParagraph(
   forceRetranslation: boolean = false,
 ): Promise<void> {
   const { unit, wrapper } = entry
-  const isCurrent = () => isVirtualParagraphGroupCurrent(group, wrapper)
+  const isCurrent = () => isVirtualParagraphGroupCurrent(group, config, wrapper)
   if (!isCurrent()) return
 
   const realTranslatedText = await getTranslatedTextAndRemoveSpinner(
@@ -153,7 +153,7 @@ async function translateVirtualParagraphs(
   // One synchronous read feeds both the group's staleness baseline and the
   // post-filter comparison below; the deliberate re-read inside the stale
   // check detects host mutations that land during the filter await.
-  const sourceTextSnapshot = collectSourceTextExcludingWrappers(layoutSource)
+  const sourceTextSnapshot = collectSourceTextExcludingWrappers(layoutSource, config)
   const group: VirtualParagraphGroup = {
     id: `${walkId}:${virtualParagraphGroupSequence++}`,
     walkId,
@@ -176,8 +176,8 @@ async function translateVirtualParagraphs(
   }
 
   if (
-    !isVirtualParagraphGroupCurrent(group) ||
-    collectSourceTextExcludingWrappers(layoutSource) !== sourceTextSnapshot
+    !isVirtualParagraphGroupCurrent(group, config) ||
+    collectSourceTextExcludingWrappers(layoutSource, config) !== sourceTextSnapshot
   ) {
     disposeVirtualParagraphGroup(group)
     return
@@ -210,7 +210,7 @@ async function translateVirtualParagraphs(
   }
 
   markVirtualParagraphGroupInserted(group)
-  if (!isVirtualParagraphGroupCurrent(group)) {
+  if (!isVirtualParagraphGroupCurrent(group, config)) {
     disposeVirtualParagraphGroup(group)
     return
   }
@@ -262,7 +262,7 @@ export async function translateNodesBilingualMode(
     const existingGroup = getVirtualParagraphGroupForSource(virtualLayoutSource)
     if (existingGroup) {
       const isSameActiveWalk =
-        existingGroup.walkId === walkId && isVirtualParagraphGroupCurrent(existingGroup)
+        existingGroup.walkId === walkId && isVirtualParagraphGroupCurrent(existingGroup, config)
       if (!toggle && isSameActiveWalk) return
 
       disposeVirtualParagraphGroup(existingGroup)
@@ -281,10 +281,10 @@ export async function translateNodesBilingualMode(
     if (existingBilingualState) {
       const isSameActiveWalk =
         existingBilingualState.walkId === walkId &&
-        isBilingualTranslationStateCurrent(existingBilingualState)
+        isBilingualTranslationStateCurrent(existingBilingualState, config)
       if (!toggle && isSameActiveWalk) return
 
-      if (!toggle && isBilingualWrapperContentTampered(existingBilingualState)) {
+      if (!toggle && isBilingualWrapperContentTampered(existingBilingualState, config)) {
         // The site rewrote our wrapper content while the host text is intact
         // (#1918). Repair by retranslating — but a script that rewrites
         // deterministically would fight forever (the retranslation budget
@@ -371,7 +371,7 @@ export async function translateNodesBilingualMode(
     }
 
     const sourceTextBeforeFilter = isHTMLElement(layoutSource)
-      ? collectSourceTextExcludingWrappers(layoutSource)
+      ? collectSourceTextExcludingWrappers(layoutSource, config)
       : null
     const textContent = transNodes
       .map((node) => extractTextContent(node, config))
@@ -402,7 +402,7 @@ export async function translateNodesBilingualMode(
       throw error
     }
 
-    if (bilingualState && !isBilingualTranslationStateCurrent(bilingualState)) {
+    if (bilingualState && !isBilingualTranslationStateCurrent(bilingualState, config)) {
       const shouldRetry =
         getBilingualTranslationStateForSource(layoutSource as HTMLElement) === bilingualState &&
         layoutSource.isConnected
@@ -460,7 +460,7 @@ export async function translateNodesBilingualMode(
     }
     const isCurrent = () =>
       bilingualState
-        ? isBilingualTranslationStateCurrent(bilingualState)
+        ? isBilingualTranslationStateCurrent(bilingualState, config)
         : translatedWrapperNode.isConnected
 
     // Newline-preserving containers render single "\n" as real line breaks

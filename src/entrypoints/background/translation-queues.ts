@@ -156,8 +156,9 @@ interface TranslationQueueSetupConfig<TContext = unknown> {
   isScopeCancelled?: (scopeKey: string) => boolean
   queueName: "webpage" | "subtitles"
   // "default" means the user's stored config could not be loaded — the queue
-  // is running on DEFAULT_CONFIG values (rate 8 / capacity 20), NOT what the
-  // options page shows. Logged loudly so support reports are diagnosable.
+  // is running on DEFAULT_CONFIG values (see DEFAULT_REQUEST_RATE / _CAPACITY),
+  // NOT what the options page shows. Logged loudly so support reports are
+  // diagnosable.
   configSource: "user" | "default"
   // Batch-level retry budget for count-mismatch (LLM returned the wrong number
   // of lines). Subtitles run a tighter budget than page translation so a bad

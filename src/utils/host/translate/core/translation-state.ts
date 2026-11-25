@@ -1,4 +1,9 @@
-import { isTranslatedWrapperNode } from "../../dom/filter"
+import type { Config } from "@/types/config/config"
+import {
+  isDontWalkIntoAndDontTranslateAsChildElement,
+  isHTMLElement,
+  isTranslatedWrapperNode,
+} from "../../dom/filter"
 import { childNodeIndexOf } from "../../dom/node"
 import { walkRootChildTextNodes, walkTextNodes } from "../dom/text-collection"
 
@@ -351,6 +356,7 @@ export function getPendingVirtualParagraphGroups(): VirtualParagraphGroup[] {
 function collectHostText(
   layoutSource: HTMLElement,
   excludedWrappers: ReadonlySet<HTMLElement>,
+  config: Config,
 ): string {
   let text = ""
   walkRootChildTextNodes(
@@ -359,7 +365,11 @@ function collectHostText(
       // Skip ALL extension translation wrappers, not only this state's own:
       // a descendant state's wrapper inside an ancestor source otherwise counts
       // as a host-text change and keeps the ancestor permanently stale (#1831).
-      !excludedWrappers.has(child as HTMLElement) && !isTranslatedWrapperNode(child),
+      !excludedWrappers.has(child as HTMLElement) &&
+      !isTranslatedWrapperNode(child) &&
+      // Site-rule excluded subtrees are not translated, so the site editing
+      // them is not a host change of what we translated.
+      !(isHTMLElement(child) && isDontWalkIntoAndDontTranslateAsChildElement(child, config)),
     (textNode) => {
       text += textNode.data
     },
@@ -388,8 +398,11 @@ export function wasNodeRemovedByExtension(node: Node): boolean {
  * Raw `layoutSource.textContent` would include descendant wrapper text and
  * make the staleness comparison asymmetric.
  */
-export function collectSourceTextExcludingWrappers(layoutSource: HTMLElement): string {
-  return collectHostText(layoutSource, EMPTY_WRAPPER_SET)
+export function collectSourceTextExcludingWrappers(
+  layoutSource: HTMLElement,
+  config: Config,
+): string {
+  return collectHostText(layoutSource, EMPTY_WRAPPER_SET, config)
 }
 
 export function registerBilingualTranslationState(state: BilingualTranslationState): void {
@@ -462,7 +475,10 @@ export function resetWrapperTamperRepairs(layoutSource: HTMLElement): void {
  * wrapper content (#1918) — distinguishable from genuine host-content
  * changes, which must always retranslate (and reset the capitulation count).
  */
-export function isBilingualWrapperContentTampered(state: BilingualTranslationState): boolean {
+export function isBilingualWrapperContentTampered(
+  state: BilingualTranslationState,
+  config: Config,
+): boolean {
   return (
     state.status === "active" &&
     bilingualRegistry.getSource(state.layoutSource) === state &&
@@ -473,11 +489,15 @@ export function isBilingualWrapperContentTampered(state: BilingualTranslationSta
     state.layoutSource.contains(state.wrapper) &&
     state.wrapperTextContent !== null &&
     state.wrapper.textContent !== state.wrapperTextContent &&
-    collectHostText(state.layoutSource, new Set([state.wrapper])) === state.sourceTextContent
+    collectHostText(state.layoutSource, new Set([state.wrapper]), config) ===
+      state.sourceTextContent
   )
 }
 
-export function isBilingualTranslationStateCurrent(state: BilingualTranslationState): boolean {
+export function isBilingualTranslationStateCurrent(
+  state: BilingualTranslationState,
+  config: Config,
+): boolean {
   if (
     state.status !== "active" ||
     bilingualRegistry.getSource(state.layoutSource) !== state ||
@@ -489,7 +509,7 @@ export function isBilingualTranslationStateCurrent(state: BilingualTranslationSt
   if (state.wrapper === null) {
     return (
       bilingualRegistry.isPending(state) &&
-      collectHostText(state.layoutSource, EMPTY_WRAPPER_SET) === state.sourceTextContent
+      collectHostText(state.layoutSource, EMPTY_WRAPPER_SET, config) === state.sourceTextContent
     )
   }
 
@@ -497,7 +517,8 @@ export function isBilingualTranslationStateCurrent(state: BilingualTranslationSt
     bilingualRegistry.getWrapper(state.wrapper) === state &&
     state.wrapper.isConnected &&
     state.layoutSource.contains(state.wrapper) &&
-    collectHostText(state.layoutSource, new Set([state.wrapper])) === state.sourceTextContent &&
+    collectHostText(state.layoutSource, new Set([state.wrapper]), config) ===
+      state.sourceTextContent &&
     // Wrapper-content integrity: a site rewriting text INSIDE our wrapper
     // (truncation scripts, normalizers) must read as stale so the budgeted
     // retranslation pipeline repairs it (#1918). Exact compare, consistent
@@ -507,14 +528,14 @@ export function isBilingualTranslationStateCurrent(state: BilingualTranslationSt
   )
 }
 
-export function findStaleBilingualLayoutSource(node: Node): HTMLElement | undefined {
+export function findStaleBilingualLayoutSource(node: Node, config: Config): HTMLElement | undefined {
   let current = node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement
   while (current) {
     const virtualGroup = virtualParagraphRegistry.getSource(current)
-    if (virtualGroup && !isVirtualParagraphGroupCurrent(virtualGroup)) return current
+    if (virtualGroup && !isVirtualParagraphGroupCurrent(virtualGroup, config)) return current
 
     const bilingualState = bilingualRegistry.getSource(current)
-    if (bilingualState && !isBilingualTranslationStateCurrent(bilingualState)) return current
+    if (bilingualState && !isBilingualTranslationStateCurrent(bilingualState, config)) return current
     current = current.parentElement
   }
   return undefined
@@ -595,6 +616,7 @@ function areSourceSnapshotsInDocumentOrder(snapshots: VirtualParagraphSourceSnap
 
 export function isVirtualParagraphGroupCurrent(
   group: VirtualParagraphGroup,
+  config: Config,
   wrapper?: HTMLElement,
 ): boolean {
   if (
@@ -605,7 +627,9 @@ export function isVirtualParagraphGroupCurrent(
     return false
   }
 
-  if (collectHostText(group.layoutSource, group.wrappers) !== group.sourceTextContent) return false
+  if (collectHostText(group.layoutSource, group.wrappers, config) !== group.sourceTextContent) {
+    return false
+  }
   if (!areSplitRecordsIntact(group.splitRecords)) return false
   if (!areSourceSnapshotsIntact(group)) return false
   if (!areSourceSnapshotsInDocumentOrder(group.sourceSnapshots)) return false

@@ -86,7 +86,6 @@ export function UserRulesEditor() {
           value={jsonInput}
           onChange={setJsonInput}
           hasError={!validation.ok}
-          className="max-h-[400px] min-h-[200px] overflow-y-auto"
         />
         {!validation.ok && (
           <Alert variant="destructive">

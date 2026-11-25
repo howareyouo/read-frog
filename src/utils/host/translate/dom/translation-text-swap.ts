@@ -1,7 +1,7 @@
 import type { Config } from "@/types/config/config"
 import type { TransNode } from "@/types/dom"
 import { CONTENT_WRAPPER_CLASS, TRANSLATION_ONLY_ATTRIBUTE } from "../../../constants/dom-labels"
-import { isHTMLElement, isTextNode } from "../../dom/filter"
+import { isHTMLElement, isSiteRuleExcludedElement, isTextNode } from "../../dom/filter"
 import {
   dropTranslationOnlySwapRecords,
   markExtensionDrivenCharacterData,
@@ -52,20 +52,36 @@ function isWrapperElement(node: Node): boolean {
   return isHTMLElement(node) && node.classList.contains(CONTENT_WRAPPER_CLASS)
 }
 
-function collectTextNodes(node: Node, into: Text[]): void {
+// Site-rule excluded subtrees are not part of the run (the walk never labels
+// them), so they must stay out of the swap as well: collecting them would send
+// their text to the provider, write the translation back into them and count
+// their live text towards the staleness baseline.
+// Only the site-rule predicate: this layer describes what the request carried
+// (the HTML protection prunes the same subtrees), so it must not widen to
+// `.notranslate` — those are folded into the parent's translation instead — and
+// it runs per element, so the style-reading walk predicate stays out of it.
+function isSwapExcludedElement(node: Node, config: Config): boolean {
+  return isHTMLElement(node) && isSiteRuleExcludedElement(node, config)
+}
+
+function collectTextNodes(node: Node, config: Config, into: Text[]): void {
   walkTextNodes(
     node,
-    (child) => isHTMLElement(child) && !isWrapperElement(child),
+    (child) =>
+      isHTMLElement(child) && !isWrapperElement(child) && !isSwapExcludedElement(child, config),
     (textNode) => {
       if (textNode.data.trim()) into.push(textNode)
     },
   )
 }
 
-/** Source text nodes of a run, in document order, excluding wrapper subtrees. */
-export function collectSourceTextNodes(transNodes: readonly TransNode[]): Text[] {
+/**
+ * Source text nodes of a run, in document order, excluding wrapper and
+ * site-rule excluded subtrees.
+ */
+export function collectSourceTextNodes(transNodes: readonly TransNode[], config: Config): Text[] {
   const result: Text[] = []
-  for (const node of transNodes) collectTextNodes(node, result)
+  for (const node of transNodes) collectTextNodes(node, config, result)
   return result
 }
 
@@ -76,8 +92,9 @@ export function collectSourceTextNodes(transNodes: readonly TransNode[]): Text[]
  */
 export function snapshotSourceTextNodes(
   transNodes: readonly TransNode[],
+  config: Config,
 ): SourceTextSnapshotEntry[] {
-  return collectSourceTextNodes(transNodes).map((node) => ({
+  return collectSourceTextNodes(transNodes, config).map((node) => ({
     node,
     parent: node.parentNode,
     value: node.data,
@@ -92,10 +109,11 @@ export function snapshotSourceTextNodes(
 export function verifySourceSnapshot(
   transNodes: readonly TransNode[],
   snapshot: readonly SourceTextSnapshotEntry[],
+  config: Config,
 ): boolean {
   const connectedTransNodes = transNodes.filter((node) => node.isConnected)
   if (connectedTransNodes.length !== transNodes.length) return false
-  const current = collectSourceTextNodes(transNodes)
+  const current = collectSourceTextNodes(transNodes, config)
   if (current.length !== snapshot.length) return false
   return snapshot.every(
     (entry, index) =>
@@ -122,23 +140,28 @@ interface AlignmentAccumulator {
   lastTextPair: TextSwapPair | null
 }
 
-function partitionLevel(nodes: readonly Node[]): {
+function partitionLevel(
+  nodes: readonly Node[],
+  config: Config,
+): {
   sequence: (Element | Text[])[]
 } {
   // A level is a sequence of elements with text-node "gaps" between them.
   // Whitespace-only text nodes stay in the gaps: the provider may emit one as
   // the only word separator between adjacent inline elements.
+  // Site-rule excluded subtrees are absent from the request too, so they are
+  // skipped rather than opened as terms the provider could never echo back.
   const sequence: (Element | Text[])[] = []
   let gap: Text[] = []
   for (const node of nodes) {
-    if (isHTMLElement(node) && !isWrapperElement(node)) {
+    if (isHTMLElement(node) && !isWrapperElement(node) && !isSwapExcludedElement(node, config)) {
       sequence.push(gap)
       gap = []
       sequence.push(node)
     } else if (isTextNode(node)) {
       gap.push(node)
     }
-    // comments / wrappers don't participate
+    // comments / wrappers / excluded subtrees don't participate
   }
   sequence.push(gap)
   return { sequence }
@@ -182,10 +205,11 @@ function alignGap(sourceGap: Text[], targetGap: Text[], acc: AlignmentAccumulato
 function alignLevel(
   sourceNodes: readonly Node[],
   targetNodes: readonly Node[],
+  config: Config,
   acc: AlignmentAccumulator,
 ): boolean {
-  const source = partitionLevel(sourceNodes)
-  const target = partitionLevel(targetNodes)
+  const source = partitionLevel(sourceNodes, config)
+  const target = partitionLevel(targetNodes, config)
 
   const sourceElements = source.sequence.filter((item): item is Element => !Array.isArray(item))
   const targetElements = target.sequence.filter((item): item is Element => !Array.isArray(item))
@@ -211,7 +235,7 @@ function alignLevel(
     }
     const targetElement = targetItem as Element
     collectTranslatedAttributePairs(sourceItem!, targetElement, acc)
-    if (!alignLevel([...sourceItem!.childNodes], [...targetElement.childNodes], acc)) {
+    if (!alignLevel([...sourceItem!.childNodes], [...targetElement.childNodes], config, acc)) {
       return false
     }
   }
@@ -251,8 +275,9 @@ export function planInPlaceTextSwap(
   transNodes: readonly TransNode[],
   translatedHtml: string,
   ownerDoc: Document,
+  config: Config,
 ): TextSwapPlan | null {
-  const sourceTextNodes = collectSourceTextNodes(transNodes)
+  const sourceTextNodes = collectSourceTextNodes(transNodes, config)
   if (sourceTextNodes.length === 0) return null
 
   const template = ownerDoc.createElement("template")
@@ -279,7 +304,7 @@ export function planInPlaceTextSwap(
     orphanTargetText: false,
     lastTextPair: null,
   }
-  if (!alignLevel(transNodes, targetNodes, acc)) return null
+  if (!alignLevel(transNodes, targetNodes, config, acc)) return null
   if (acc.orphanTargetText) return null
   if (acc.totalChars === 0) return null
 

@@ -743,6 +743,16 @@ export class PageTranslationManager implements IPageTranslationManager {
       if (!this.isPageTranslating || this.translationSessionVersion !== sessionVersion) return
     }
 
+    // Staleness is config-dependent (site-rule excluded subtrees are not part
+    // of the compared host text), so the budgeted retranslation path and this
+    // one must judge with the same rules.
+    const config = await getCachedConfig()
+    if (!config) {
+      logger.error("Global config is not initialized")
+      return
+    }
+    if (!this.isPageTranslating || this.translationSessionVersion !== sessionVersion) return
+
     const staleTranslatedSources = new Set<HTMLElement>()
     // A React re-render of a long list produces many records sharing a handful
     // of targets, and each findStale* call walks all ancestors. Dedup targets
@@ -753,7 +763,7 @@ export class PageTranslationManager implements IPageTranslationManager {
       targetSet.add(node.nodeType === Node.TEXT_NODE ? (node.parentElement ?? node) : node)
     }
     for (const target of targetSet) {
-      const staleSource = findStaleBilingualLayoutSource(target)
+      const staleSource = findStaleBilingualLayoutSource(target, config)
       if (staleSource) staleTranslatedSources.add(staleSource)
       // In-place-swapped anchors (translationOnly): host re-renders such as an
       // expand/"show more" must retranslate, not stay in the source language.
@@ -764,13 +774,6 @@ export class PageTranslationManager implements IPageTranslationManager {
 
     const needsTraversalHandling = hostRecords.some((record) => record.type !== "characterData")
     if (staleTranslatedSources.size === 0 && !needsTraversalHandling) return
-
-    const config = await getCachedConfig()
-    if (!config) {
-      logger.error("Global config is not initialized")
-      return
-    }
-    if (!this.isPageTranslating || this.translationSessionVersion !== sessionVersion) return
 
     for (const rec of hostRecords) {
       if (rec.type === "childList") {

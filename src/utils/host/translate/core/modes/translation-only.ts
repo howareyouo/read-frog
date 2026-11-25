@@ -428,14 +428,14 @@ async function translateTranslationOnlyRun(
     if (await isParagraphFilteredOut(innerTextContent, config)) return
 
     const ownerDoc = getOwnerDocument(targetNode)
-    const protectedHtml = protectTranslationHtmlAttributes(transNodes, ownerDoc)
+    const protectedHtml = protectTranslationHtmlAttributes(transNodes, ownerDoc, config)
     const textContent = protectedHtml.sourceHtml
     if (!textContent) return
 
     // Taken before the provider request; the response handler compares against
     // it to detect host mutations that happened while the request was in
     // flight (never swap over content the host has since rewritten).
-    const sourceSnapshot = snapshotSourceTextNodes(transNodes)
+    const sourceSnapshot = snapshotSourceTextNodes(transNodes, config)
 
     const { spinner, wrapper: translatedWrapperNode } = createModeWrapper(
       ownerDoc,
@@ -541,7 +541,7 @@ async function translateTranslationOnlyRun(
     // Preferred strategy: swap the translation into the site's OWN text nodes,
     // leaving element identity (framework fibers, listeners) untouched. The
     // wrapper was only the spinner vehicle and is removed.
-    const swapPlan = planInPlaceTextSwap(transNodes, translatedText, ownerDoc)
+    const swapPlan = planInPlaceTextSwap(transNodes, translatedText, ownerDoc, config)
     if (swapPlan) {
       batchDOMOperation(() => {
         // Wrapper gone: a global cleanup ran while the provider call was in
@@ -554,7 +554,7 @@ async function translateTranslationOnlyRun(
         // Host mutated the run mid-flight: the translation is stale, drop it.
         // Any kept (restore-first) records still reference the run, so the
         // staleness pipeline retries with the host's fresh text.
-        if (!verifySourceSnapshot(transNodes, sourceSnapshot)) return
+        if (!verifySourceSnapshot(transNodes, sourceSnapshot, config)) return
         applyInPlaceTextSwap(
           swapPlan,
           transNodes,

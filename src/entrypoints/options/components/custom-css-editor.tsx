@@ -125,7 +125,6 @@ export function CustomCssEditor({
         onChange={onChange}
         hasError={hasSyntaxError || hasLengthError}
         placeholder={editorKey(i18nPrefix, "placeholder")}
-        className="max-h-[400px] min-h-[200px] overflow-y-auto"
       />
       <DraftEditorFooter
         message={validationMessage}
