@@ -3,8 +3,10 @@ import { isLLMProviderConfig } from "@/types/config/provider"
 import { getCachedConfig } from "@/utils/config/storage"
 import {
   CONTENT_WRAPPER_CLASS,
+  PARAGRAPH_ATTRIBUTE,
   REACT_SHADOW_HOST_CLASS,
   SPINNER_CLASS,
+  WALKED_ATTRIBUTE,
 } from "@/utils/constants/dom-labels"
 import {
   GIANT_PARAGRAPH_MAX_SPLIT_DEPTH,
@@ -485,8 +487,8 @@ export class PageTranslationManager implements IPageTranslationManager {
 
     // if container itself has paragraph and the id
     if (
-      container.hasAttribute("data-read-frog-paragraph") &&
-      container.getAttribute("data-read-frog-walked") === walkId
+      container.hasAttribute(PARAGRAPH_ATTRIBUTE) &&
+      container.getAttribute(WALKED_ATTRIBUTE) === walkId
     ) {
       this.observeParagraphUnit(container, walkId, config, 0)
       return
@@ -494,7 +496,7 @@ export class PageTranslationManager implements IPageTranslationManager {
 
     const paragraphs = this.collectParagraphElementsDeep(container, walkId)
     const topLevelParagraphs = paragraphs.filter((el) => {
-      const ancestor = el.parentElement?.closest("[data-read-frog-paragraph]")
+      const ancestor = el.parentElement?.closest(`[${PARAGRAPH_ATTRIBUTE}]`)
       // keep it if either:
       //  • no paragraph ancestor at all, or
       //  • the ancestor is *not* inside container
@@ -541,7 +543,7 @@ export class PageTranslationManager implements IPageTranslationManager {
     const innerTopLevelParagraphs = this.collectParagraphElementsDeep(element, walkId).filter(
       (paragraph) => {
         if (paragraph === element) return false
-        const ancestor = paragraph.parentElement?.closest("[data-read-frog-paragraph]")
+        const ancestor = paragraph.parentElement?.closest(`[${PARAGRAPH_ATTRIBUTE}]`)
         // Keep only paragraphs whose nearest paragraph ancestor is the giant
         // itself (or that have none inside it, e.g. across shadow roots).
         return !ancestor || ancestor === element || !element.contains(ancestor)
@@ -609,9 +611,9 @@ export class PageTranslationManager implements IPageTranslationManager {
     // hot path. Shadow roots are not pierced by querySelectorAll, so we recurse
     // into them explicitly.
     this.walkIsolatedDescendants(container, true, (root) => {
-      const elements = root.querySelectorAll<HTMLElement>("[data-read-frog-paragraph]")
+      const elements = root.querySelectorAll<HTMLElement>(`[${PARAGRAPH_ATTRIBUTE}]`)
       for (const el of elements) {
-        if (el.getAttribute("data-read-frog-walked") === walkId) {
+        if (el.getAttribute(WALKED_ATTRIBUTE) === walkId) {
           result.push(el)
         }
       }

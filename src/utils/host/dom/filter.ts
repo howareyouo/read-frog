@@ -34,10 +34,7 @@ function usesIconFont(fontFamily: string): boolean {
 }
 
 export function isEditable(element: HTMLElement): boolean {
-  const tag = element.tagName
-  if (tag === "INPUT" || tag === "TEXTAREA") return true
-  if (element.isContentEditable) return true
-  return false
+  return element.tagName === "INPUT" || element.tagName === "TEXTAREA" || element.isContentEditable
 }
 
 // shallow means only check the node itself, not the children
@@ -167,29 +164,35 @@ export function isSiteRuleExcludedElement(element: HTMLElement, config: Config):
   return true
 }
 
+// Site-rule selectors are optional: `null` means the rule says nothing about
+// this element, so it never matches.
+function matchesOptionalSelector(element: HTMLElement, selector: string | null): boolean {
+  return selector !== null && element.matches(selector)
+}
+
 export function isSiteRuleForceBlockNodeElement(element: HTMLElement, config: Config): boolean {
   const { forceBlockNodeSelector } = getEffectiveSiteRule(config, window.location.href)
-  return forceBlockNodeSelector !== null && element.matches(forceBlockNodeSelector)
+  return matchesOptionalSelector(element, forceBlockNodeSelector)
 }
 
 export function isSiteRuleForceBlockStyleElement(element: HTMLElement, config: Config): boolean {
   const { forceBlockStyleSelector } = getEffectiveSiteRule(config, window.location.href)
-  return forceBlockStyleSelector !== null && element.matches(forceBlockStyleSelector)
+  return matchesOptionalSelector(element, forceBlockStyleSelector)
 }
 
 export function isSiteRuleForceInlineNodeElement(element: HTMLElement, config: Config): boolean {
   const { forceInlineNodeSelector } = getEffectiveSiteRule(config, window.location.href)
-  return forceInlineNodeSelector !== null && element.matches(forceInlineNodeSelector)
+  return matchesOptionalSelector(element, forceInlineNodeSelector)
 }
 
 export function isSiteRuleForceInlineStyleElement(element: HTMLElement, config: Config): boolean {
   const { forceInlineStyleSelector } = getEffectiveSiteRule(config, window.location.href)
-  return forceInlineStyleSelector !== null && element.matches(forceInlineStyleSelector)
+  return matchesOptionalSelector(element, forceInlineStyleSelector)
 }
 
 export function isSiteRulePreserveTextElement(element: HTMLElement, config: Config): boolean {
   const { preserveTextSelector } = getEffectiveSiteRule(config, window.location.href)
-  return preserveTextSelector !== null && element.matches(preserveTextSelector)
+  return matchesOptionalSelector(element, preserveTextSelector)
 }
 
 /**

@@ -229,7 +229,7 @@ async function createTranslationQueues<TContext>(config: TranslationQueueSetupCo
    * fallback paths, which differ only in what `send` does per provider and
    * how many requests the batch record counts.
    */
-  async function runWithSubtitleFailover<T>(
+  async function sendWithFailover<T>(
     seedProvider: QueuedTranslationProvider | undefined,
     originalRequestCount: number,
     send: (provider: QueuedTranslationProvider, signal?: AbortSignal) => Promise<T>,
@@ -323,7 +323,7 @@ async function createTranslationQueues<TContext>(config: TranslationQueueSetupCo
       )
 
       const batchThunk = async (signal?: AbortSignal): Promise<string[]> =>
-        runWithSubtitleFailover(
+        sendWithFailover(
           seedProvider,
           dataList.length,
           (provider, signal) => executeBatchTranslation(dataList, provider, promptResolver, signal),
@@ -346,7 +346,7 @@ async function createTranslationQueues<TContext>(config: TranslationQueueSetupCo
       const { text, langConfig, hash, scheduleAt, context, scope } = data
       const seedProvider = (await meta.provider) ?? data.provider
       const thunk = async (signal?: AbortSignal) =>
-        runWithSubtitleFailover(
+        sendWithFailover(
           seedProvider,
           1,
           (provider, signal) =>

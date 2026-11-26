@@ -68,30 +68,23 @@ export function toLiveRange(rangeSnapshot: SelectionRangeSnapshot) {
   return range
 }
 
-export function getParentNodeAcrossShadow(node: Node | null) {
-  if (!node) {
-    return null
-  }
-
-  if (node.parentNode) {
-    return node.parentNode
-  }
-
+function getShadowHost(node: Node): Element | null {
   const root = node.getRootNode()
   return root instanceof ShadowRoot ? root.host : null
 }
 
-function getParentElementAcrossShadow(element: Element | null) {
+export function getParentNodeAcrossShadow(node: Node | null): Node | null {
+  if (!node) {
+    return null
+  }
+  return node.parentNode ?? getShadowHost(node)
+}
+
+function getParentElementAcrossShadow(element: Element | null): Element | null {
   if (!element) {
     return null
   }
-
-  if (element.parentElement) {
-    return element.parentElement
-  }
-
-  const root = element.getRootNode()
-  return root instanceof ShadowRoot ? root.host : null
+  return element.parentElement ?? getShadowHost(element)
 }
 
 function getNearestParentElement(node: Node | null) {
