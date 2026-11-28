@@ -25,3 +25,7 @@ _Avoid_: backoff (backoff delays one request; cooldown parks a provider)
 **Batch** (批量):
 One provider request composed of several translation items that share a request identity, answered with one result per item.
 _Avoid_: group, bundle
+
+**Staleness** (陈旧):
+The state of a translated source whose host text changed after translation, detected from host mutation records and repaired by the budgeted retranslation loop in the page-translation control pipeline.
+_Avoid_: dirty node, changed paragraph (each names one detection detail, not the concept)

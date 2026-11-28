@@ -11,8 +11,18 @@ import {
 } from "@/utils/host/translate/core/translation-state"
 
 const SELF_NODE_CLASSES = [CONTENT_WRAPPER_CLASS, REACT_SHADOW_HOST_CLASS, SPINNER_CLASS]
-/** Must match the attributeFilter of the page manager's MutationObserver. */
-const WALKABILITY_ATTRIBUTES = new Set<string | null>(["style", "class", "hidden", "aria-hidden"])
+/**
+ * The attributes whose changes can flip a blocked subtree to walkable. The
+ * page manager's MutationObserver attributeFilter is DERIVED from this set
+ * (see MUTATION_OBSERVER_OPTIONS in staleness-pipeline.ts), so the observer
+ * and this classifier can never drift.
+ */
+export const WALKABILITY_ATTRIBUTES = new Set<string | null>([
+  "style",
+  "class",
+  "hidden",
+  "aria-hidden",
+])
 
 export function isExtensionUtilityNode(node: Node): boolean {
   return isHTMLElement(node) && SELF_NODE_CLASSES.some((cls) => node.classList.contains(cls))

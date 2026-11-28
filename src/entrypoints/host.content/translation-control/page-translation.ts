@@ -4,8 +4,6 @@ import { getCachedConfig } from "@/utils/config/storage"
 import {
   CONTENT_WRAPPER_CLASS,
   PARAGRAPH_ATTRIBUTE,
-  REACT_SHADOW_HOST_CLASS,
-  SPINNER_CLASS,
   WALKED_ATTRIBUTE,
 } from "@/utils/constants/dom-labels"
 import {
@@ -20,15 +18,6 @@ import {
   walkAndLabelElement,
   walkAndLabelElementChunked,
 } from "@/utils/host/dom/traversal"
-import {
-  translateNodes,
-  translateNodesBilingualMode,
-} from "@/utils/host/translate/core/translation-modes"
-import {
-  findStaleBilingualLayoutSource,
-  findStaleTranslationOnlyAnchor,
-  wasNodeRemovedByExtension,
-} from "@/utils/host/translate/core/translation-state"
 import { translateWalkedElement } from "@/utils/host/translate/core/translation-walker"
 import {
   canSplitParagraphIntoDescendants,
@@ -41,16 +30,13 @@ import {
   endPageTranslationSession,
 } from "@/utils/host/translate/translation-session"
 import { cleanupNodeSiteRuleCSSIfUnused } from "@/utils/host/translate/ui/node-site-rule-css"
-import { cancelSpinnerAnimation } from "@/utils/host/translate/ui/spinner"
 import { ensureSiteRuleCSS, removeSiteRuleCSS } from "@/utils/host/translate/ui/style-injector"
 import { logger } from "@/utils/logger"
 import { sendMessage } from "@/utils/message"
 import { resolvePageTranslationProviderOrNull } from "@/utils/providers/provider-ref"
-import { removeReactShadowHost } from "@/utils/react-shadow-host/create-shadow-host"
 import { createWorkPacer } from "@/utils/scheduler"
 import { getEffectiveSiteRule } from "@/utils/site-rules/effective"
-import { isSelfInflictedRecord, isWalkabilityAttributeMutation } from "./mutation-classifier"
-import { RetranslationScheduler } from "./retranslation-scheduler"
+import { MUTATION_OBSERVER_OPTIONS, StalenessPipeline } from "./staleness-pipeline"
 import { TitleTranslator } from "./title-translator"
 
 type SimpleIntersectionOptions = Omit<IntersectionObserverInit, "threshold"> & {
@@ -100,12 +86,6 @@ interface IPageTranslationManager {
 export class PageTranslationManager implements IPageTranslationManager {
   private static readonly MAX_DURATION = 500
   private static readonly MOVE_THRESHOLD = 30 * 30
-  /** Max synchronous passes of the retranslation loop per invocation. */
-  private static readonly MAX_REFRESH_PASSES = 3
-  /** Rolling budget: at most MAX_PASSES_PER_WINDOW passes per source per window. */
-  private static readonly RETRANSLATE_WINDOW_MS = 10_000
-  private static readonly MAX_PASSES_PER_WINDOW = 6
-  private static readonly RETRANSLATE_RETRY_DEBOUNCE_MS = 1_000
   private static readonly DEFAULT_INTERSECTION_OPTIONS: SimpleIntersectionOptions = {
     root: null,
     rootMargin: "600px",
@@ -121,13 +101,20 @@ export class PageTranslationManager implements IPageTranslationManager {
   private walkId: string | null = null
   private intersectionOptions: IntersectionObserverInit
   private walkBlockedElementsCache = new WeakSet<HTMLElement>()
-  private refreshingTranslatedSources = new WeakSet<HTMLElement>()
-  // Budgets, staleness versions and debounced retries for the retranslation
-  // loop live behind the scheduler seam; see retranslation-scheduler.ts.
-  private retranslationScheduler = new RetranslationScheduler({
-    windowMs: PageTranslationManager.RETRANSLATE_WINDOW_MS,
-    maxPassesPerWindow: PageTranslationManager.MAX_PASSES_PER_WINDOW,
-    retryDebounceMs: PageTranslationManager.RETRANSLATE_RETRY_DEBOUNCE_MS,
+  // Record classification, staleness marking and the budgeted retranslation
+  // loop live behind the staleness-pipeline seam; see staleness-pipeline.ts.
+  private stalenessPipeline = new StalenessPipeline({
+    captureSession: () => {
+      const version = this.translationSessionVersion
+      return {
+        isCurrent: () => this.isPageTranslating && this.translationSessionVersion === version,
+      }
+    },
+    getWalkId: () => this.walkId,
+    getConfig: getCachedConfig,
+    getInitialWalkDone: () => this.initialWalkDone,
+    handleAddedSubtrees: (record, config) => this.handleAddedSubtrees(record, config),
+    handleWalkabilityFlip: (target, config) => this.handleWalkabilityFlip(target, config),
   })
   private translationSessionVersion = 0
   /** Pending initial chunked walk; mutation handling serializes behind it. */
@@ -379,8 +366,7 @@ export class PageTranslationManager implements IPageTranslationManager {
     this.translationSessionVersion += 1
     this.walkId = null
     this.walkBlockedElementsCache = new WeakSet()
-    this.refreshingTranslatedSources = new WeakSet()
-    this.retranslationScheduler.reset()
+    this.stalenessPipeline.reset()
     this.titleTranslator.stopDocumentTitleTracking()
 
     if (this.intersectionObserver) {
@@ -685,16 +671,10 @@ export class PageTranslationManager implements IPageTranslationManager {
     if (!this.observedMutationRoots.has(container)) {
       this.observedMutationRoots.add(container)
       const mutationObserver = new MutationObserver((records) => {
-        void this.handleMutationRecords(records)
+        void this.stalenessPipeline.handleRecords(records)
       })
 
-      mutationObserver.observe(container, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ["style", "class", "hidden", "aria-hidden"],
-      })
+      mutationObserver.observe(container, MUTATION_OBSERVER_OPTIONS)
 
       this.mutationObservers.push(mutationObserver)
     }
@@ -702,97 +682,17 @@ export class PageTranslationManager implements IPageTranslationManager {
   }
 
   /**
-   * When the SITE removes a subtree containing our error UI or spinners, none
-   * of the extension's cleanup paths run: the React root never unmounts and
-   * its window.matchMedia listener + store subscription pin the detached
-   * subtree forever; infinite spinner animations likewise root their targets.
+   * A walkability attribute mutated: judge blocked→walkable and, on the
+   * transition, re-walk the element so subtrees the site revealed (hidden
+   * accordion panels) get labeled. The blocked-state cache is shared with the
+   * traversal's onBlockedElement callback, so the same states are tracked on
+   * both paths.
    */
-  private cleanupDetachedTranslationArtifacts(removedNodes: NodeList): void {
-    for (const node of removedNodes) {
-      if (!isHTMLElement(node) || node.isConnected) continue
-      if (wasNodeRemovedByExtension(node)) continue
-      if (node.classList.contains(REACT_SHADOW_HOST_CLASS)) {
-        removeReactShadowHost(node)
-        continue
-      }
-      if (!node.firstElementChild) continue
-      node
-        .querySelectorAll<HTMLElement>(`.${REACT_SHADOW_HOST_CLASS}`)
-        .forEach((host) => removeReactShadowHost(host))
-      node
-        .querySelectorAll<HTMLElement>(`.${SPINNER_CLASS}`)
-        .forEach((spinner) => cancelSpinnerAnimation(spinner))
+  private handleWalkabilityFlip(target: Node, config: Config): void {
+    if (!isHTMLElement(target)) return
+    if (this.didChangeToWalkable(target, config)) {
+      void this.observeTopLevelParagraphs(target, config, { chunked: true })
     }
-  }
-
-  private async handleMutationRecords(records: MutationRecord[]): Promise<void> {
-    const sessionVersion = this.translationSessionVersion
-    const hostRecords: MutationRecord[] = []
-    for (const record of records) {
-      if (record.type === "childList") {
-        this.cleanupDetachedTranslationArtifacts(record.removedNodes)
-      }
-      if (!isSelfInflictedRecord(record)) hostRecords.push(record)
-    }
-    if (hostRecords.length === 0) return
-
-    // Serialize traversal-driven handling behind the initial chunked walk so
-    // a mutation-path sync walk never races the sliced startup walk over the
-    // same subtree. Records are static snapshots, so deferring is safe; the
-    // detached-artifact cleanup above already ran promptly.
-    if (this.initialWalkDone) {
-      await this.initialWalkDone
-      if (!this.isPageTranslating || this.translationSessionVersion !== sessionVersion) return
-    }
-
-    // Staleness is config-dependent (site-rule excluded subtrees are not part
-    // of the compared host text), so the budgeted retranslation path and this
-    // one must judge with the same rules.
-    const config = await getCachedConfig()
-    if (!config) {
-      logger.error("Global config is not initialized")
-      return
-    }
-    if (!this.isPageTranslating || this.translationSessionVersion !== sessionVersion) return
-
-    const staleTranslatedSources = new Set<HTMLElement>()
-    // A React re-render of a long list produces many records sharing a handful
-    // of targets, and each findStale* call walks all ancestors. Dedup targets
-    // first so the ancestor walk runs once per unique target, not per record.
-    const targetSet = new Set<Node>()
-    for (const record of hostRecords) {
-      const node = record.target
-      targetSet.add(node.nodeType === Node.TEXT_NODE ? (node.parentElement ?? node) : node)
-    }
-    for (const target of targetSet) {
-      const staleSource = findStaleBilingualLayoutSource(target, config)
-      if (staleSource) staleTranslatedSources.add(staleSource)
-      // In-place-swapped anchors (translationOnly): host re-renders such as an
-      // expand/"show more" must retranslate, not stay in the source language.
-      const staleAnchor = findStaleTranslationOnlyAnchor(target)
-      if (staleAnchor) staleTranslatedSources.add(staleAnchor)
-    }
-    staleTranslatedSources.forEach((source) => this.retranslationScheduler.markStale(source))
-
-    const needsTraversalHandling = hostRecords.some((record) => record.type !== "characterData")
-    if (staleTranslatedSources.size === 0 && !needsTraversalHandling) return
-
-    for (const rec of hostRecords) {
-      if (rec.type === "childList") {
-        this.handleAddedSubtrees(rec, config)
-      } else if (isWalkabilityAttributeMutation(rec)) {
-        const el = rec.target
-        if (isHTMLElement(el) && this.didChangeToWalkable(el, config)) {
-          void this.observeTopLevelParagraphs(el, config, { chunked: true })
-        }
-      }
-    }
-
-    await Promise.all(
-      [...staleTranslatedSources].map((source) =>
-        this.retranslateChangedSource(source, config, sessionVersion),
-      ),
-    )
   }
 
   /**
@@ -814,91 +714,6 @@ export class PageTranslationManager implements IPageTranslationManager {
       if (addedEls.some((other) => other !== node && other.contains(node))) continue
       void this.observeTopLevelParagraphs(node, config, { chunked: true })
     }
-  }
-
-  private async retranslateChangedSource(
-    source: HTMLElement,
-    config: Config,
-    sessionVersion: number,
-  ): Promise<void> {
-    const walkId = this.walkId
-    const refreshingSources = this.refreshingTranslatedSources
-    if (
-      !this.isPageTranslating ||
-      this.translationSessionVersion !== sessionVersion ||
-      !walkId ||
-      !source.isConnected ||
-      refreshingSources.has(source)
-    ) {
-      return
-    }
-
-    refreshingSources.add(source)
-    let handledVersion = 0
-    let passes = 0
-    // The source is still ours to retranslate: the session and walk that
-    // scheduled this pass are the live ones and the node is still mounted.
-    const isSourceLive = () =>
-      this.isPageTranslating &&
-      this.translationSessionVersion === sessionVersion &&
-      this.walkId === walkId &&
-      source.isConnected
-    // Staleness arrived after the pass being handled, so another pass is due.
-    const hasNewerStaleness = () => this.retranslationScheduler.versionOf(source) !== handledVersion
-    try {
-      do {
-        if (!this.retranslationScheduler.consumeBudget(source)) {
-          // Budget exhausted: converge later instead of looping now (#1831).
-          this.scheduleRetranslateRetry(source, sessionVersion)
-          return
-        }
-        passes += 1
-        handledVersion = this.retranslationScheduler.versionOf(source) ?? 0
-        if (config.pageTranslation.mode === "translationOnly") {
-          // Swapped-anchor staleness: translateNodes routes to the
-          // translationOnly path, which restores surviving swaps first so the
-          // provider sees current host text, then re-swaps. Keyed on the MODE,
-          // not on anchor-state presence — a scheduled retry must never insert
-          // bilingual wrappers into a translationOnly session.
-          await translateNodes([source], walkId, false, config)
-        } else {
-          walkAndLabelElement(source, walkId, config)
-          await translateNodesBilingualMode([source], walkId, config)
-        }
-      } while (
-        isSourceLive() &&
-        hasNewerStaleness() &&
-        passes < PageTranslationManager.MAX_REFRESH_PASSES
-      )
-      if (isSourceLive() && hasNewerStaleness()) {
-        // Still dirty after the pass cap — defer the follow-up.
-        this.scheduleRetranslateRetry(source, sessionVersion)
-      }
-    } finally {
-      refreshingSources.delete(source)
-      if (this.retranslationScheduler.versionOf(source) === handledVersion) {
-        this.retranslationScheduler.clearVersion(source)
-      }
-    }
-  }
-
-  private scheduleRetranslateRetry(source: HTMLElement, sessionVersion: number): void {
-    this.retranslationScheduler.scheduleRetry(source, () => {
-      void this.runScheduledRetranslate(source, sessionVersion)
-    })
-  }
-
-  private async runScheduledRetranslate(
-    source: HTMLElement,
-    sessionVersion: number,
-  ): Promise<void> {
-    if (!this.isPageTranslating || this.translationSessionVersion !== sessionVersion) return
-    // No pending mutation version means the source converged in the meantime.
-    if (this.retranslationScheduler.versionOf(source) === undefined) return
-    const config = await getCachedConfig()
-    if (!config) return
-    if (!this.isPageTranslating || this.translationSessionVersion !== sessionVersion) return
-    await this.retranslateChangedSource(source, config, sessionVersion)
   }
 
   /**
