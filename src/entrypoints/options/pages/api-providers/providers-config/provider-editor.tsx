@@ -38,7 +38,7 @@ interface ProviderEditorContextValue {
 
 const ProviderEditorContext = createContext<ProviderEditorContextValue | null>(null)
 
-export function useProviderEditor() {
+function useProviderEditor() {
   const context = useContext(ProviderEditorContext)
   if (!context) {
     throw new Error("ProviderEditor components must be rendered inside a ProviderEditor Provider")

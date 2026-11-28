@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact"
 import { createElement, Fragment } from "preact/compat"
 
-export interface ActivityProps {
+interface ActivityProps {
   mode: "visible" | "hidden"
   children?: ComponentChildren
 }

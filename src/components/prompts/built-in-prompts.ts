@@ -12,7 +12,7 @@ interface BuiltInPromptDefinition {
   prompt: string
 }
 
-export interface BuiltInPrompt extends TranslatePromptObj {
+interface BuiltInPrompt extends TranslatePromptObj {
   description: string
 }
 
@@ -48,7 +48,7 @@ function localizeBuiltInPrompts(
   }))
 }
 
-export function getBuiltInPageTranslatePrompts(): BuiltInPrompt[] {
+function getBuiltInPageTranslatePrompts(): BuiltInPrompt[] {
   return localizeBuiltInPrompts(BUILT_IN_PAGE_TRANSLATE_PROMPTS)
 }
 

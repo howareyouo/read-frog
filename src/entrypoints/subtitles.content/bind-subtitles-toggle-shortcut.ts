@@ -1,16 +1,9 @@
-import type { Hotkey } from "@tanstack/hotkeys"
-import { HotkeyManager } from "@tanstack/hotkeys"
 import { toastManager } from "@/components/ui/base-ui/toast"
 import { getLocalConfig } from "@/utils/config/storage"
+import { tryRegisterConfiguredHotkey } from "@/utils/configured-hotkey"
 import { i18n } from "@/utils/i18n"
-import {
-  isPageTranslationShortcutEmpty,
-  isValidConfiguredPageTranslationShortcut,
-} from "@/utils/page-translation-shortcut"
 import { subtitlesStore, subtitlesVisibleAtom } from "./atoms"
 import type { SubtitlesProvidersAdapter } from "./universal-adapter"
-
-const NOOP = () => {}
 
 /**
  * Keyboard equivalent of the on/off switch in the subtitles panel: it flips the same
@@ -24,35 +17,15 @@ export async function bindSubtitlesToggleShortcut(
   adapter: SubtitlesProvidersAdapter,
 ): Promise<() => void> {
   const config = await getLocalConfig()
-  const shortcut = config?.videoSubtitles?.toggleShortcut
-  if (!shortcut || isPageTranslationShortcutEmpty(shortcut)) {
-    return NOOP
-  }
 
-  if (!isValidConfiguredPageTranslationShortcut(shortcut)) {
-    return NOOP
-  }
+  return tryRegisterConfiguredHotkey(config?.videoSubtitles?.toggleShortcut, () => {
+    const nextVisible = !subtitlesStore.get(subtitlesVisibleAtom)
+    adapter.toggleSubtitlesByShortcut(nextVisible)
 
-  const registration = HotkeyManager.getInstance().register(
-    shortcut as Hotkey,
-    () => {
-      const nextVisible = !subtitlesStore.get(subtitlesVisibleAtom)
-      adapter.toggleSubtitlesByShortcut(nextVisible)
-
-      toastManager.add({
-        type: nextVisible ? "success" : "error",
-        title: i18n.t(nextVisible ? "subtitles.toggle.enabled" : "subtitles.toggle.disabled"),
-        data: { tone: nextVisible ? "success" : "error" },
-      })
-    },
-    {
-      ignoreInputs: true,
-      preventDefault: true,
-      stopPropagation: true,
-    },
-  )
-
-  return () => {
-    registration.unregister()
-  }
+    toastManager.add({
+      type: nextVisible ? "success" : "error",
+      title: i18n.t(nextVisible ? "subtitles.toggle.enabled" : "subtitles.toggle.disabled"),
+      data: { tone: nextVisible ? "success" : "error" },
+    })
+  })
 }

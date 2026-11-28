@@ -32,7 +32,7 @@ function getHotkeyPlatform() {
   return HOTKEY_PLATFORM_BY_OS[detectOS()] ?? "linux"
 }
 
-export function formatHotkeyParts(hotkey: string): string[] {
+export function formatHotkeyParts(hotkey: string | null | undefined): string[] {
   const platform = getHotkeyPlatform()
   const formattedHotkey = formatPageTranslationShortcut(hotkey, platform)
   const separator = platform === "mac" ? /\s+/ : /\+/

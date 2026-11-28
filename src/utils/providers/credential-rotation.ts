@@ -3,6 +3,7 @@ import { resolveModelId } from "@/utils/providers/model-id"
 import {
   getRequestErrorMeta,
   getRetryAfterMs,
+  isQueueFatalRequestErrorMeta,
   isRateLimitRequestError,
 } from "@/utils/request/retry-policy"
 import {
@@ -182,12 +183,9 @@ export function classifyCredentialFailure(error: unknown): CredentialFailure | n
   }
   // A rejected key, model or tier: every queued sibling would fail identically
   // on THIS credential, which is exactly what makes it worth asking the next.
-  if (
-    meta.kind === "access-denied" ||
-    meta.statusCode === 401 ||
-    meta.statusCode === 403 ||
-    meta.statusCode === 404
-  ) {
+  // Same drain-worthiness rule the queue itself uses (see
+  // isQueueFatalRequestErrorMeta).
+  if (isQueueFatalRequestErrorMeta(meta)) {
     return { reason: "access-denied" }
   }
   return null

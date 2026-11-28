@@ -159,7 +159,7 @@ export async function translateSubtitles(
   // its farthest sibling — which is the "loading" the look-ahead was meant to
   // prevent. The awaited result is still returned for the batch-level error gate.
   const results = await Promise.allSettled(
-    fragments.map(async (fragment, index) => {
+    fragments.map(async (fragment) => {
       const value = await sendMessage("enqueueSubtitlesTranslation", {
         text: fragment.text,
         // First 1000 chars only: the background caps its identity component

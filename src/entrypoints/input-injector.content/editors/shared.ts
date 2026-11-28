@@ -6,7 +6,7 @@ export interface ReactFiber {
   tag: number
 }
 
-export interface ReactHook {
+interface ReactHook {
   memoizedState: unknown
   queue: { lastRenderedState: unknown } | null
   next: ReactHook | null

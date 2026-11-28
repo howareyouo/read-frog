@@ -8,7 +8,7 @@ interface SelectionAnchor {
   y: number
 }
 
-export interface SelectionOpenRequest {
+interface SelectionOpenRequest {
   anchor: SelectionAnchor
   session: SelectionSession
 }

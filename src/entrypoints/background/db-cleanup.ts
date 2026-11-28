@@ -5,20 +5,20 @@ import type BatchRequestRecord from "@/utils/db/dexie/tables/batch-request-recor
 import { logger } from "@/utils/logger"
 import { getDateFromDaysBack } from "@/utils/utils"
 
-export const CHECK_INTERVAL_MINUTES = 24 * 60
+const CHECK_INTERVAL_MINUTES = 24 * 60
 
-export const TRANSLATION_CACHE_CLEANUP_ALARM = "cache-cleanup"
+const TRANSLATION_CACHE_CLEANUP_ALARM = "cache-cleanup"
 export const TRANSLATION_CACHE_MAX_AGE_MINUTES = 7 * 24 * 60
 
 export const REQUEST_RECORD_CLEANUP_ALARM = "request-record-cleanup"
 export const REQUEST_RECORD_MAX_COUNT = 10000
 export const REQUEST_RECORD_MAX_AGE_DAYS = 120
 
-export const SUMMARY_CACHE_CLEANUP_ALARM = "summary-cache-cleanup"
-export const SUMMARY_CACHE_MAX_AGE_MINUTES = 7 * 24 * 60
+const SUMMARY_CACHE_CLEANUP_ALARM = "summary-cache-cleanup"
+const SUMMARY_CACHE_MAX_AGE_MINUTES = 7 * 24 * 60
 
-export const AI_SEGMENTATION_CACHE_CLEANUP_ALARM = "ai-segmentation-cache-cleanup"
-export const AI_SEGMENTATION_CACHE_MAX_AGE_MINUTES = 7 * 24 * 60
+const AI_SEGMENTATION_CACHE_CLEANUP_ALARM = "ai-segmentation-cache-cleanup"
+const AI_SEGMENTATION_CACHE_MAX_AGE_MINUTES = 7 * 24 * 60
 
 type CleanupJob = {
   alarmName: string

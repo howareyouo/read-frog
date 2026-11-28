@@ -34,12 +34,10 @@ import {
   createOutputSchemaField,
   getNextOutputFieldName,
   getOutputSchemaFieldNameError,
-  getSelectionToolbarCustomActionTokenCellText,
   normalizeOutputSchemaFieldName,
-  SELECTION_TOOLBAR_CUSTOM_ACTION_TOKENS,
 } from "@/utils/constants/custom-action"
 import { i18n } from "@/utils/i18n"
-import { withForm } from "./form"
+import { getCustomActionInsertCells, withForm } from "./form"
 
 type CustomActionFormKey =
   | "fieldName"
@@ -101,10 +99,7 @@ function FieldDialog({
   const validateNameField = (value: string) =>
     getFieldNameErrorMessage(getOutputSchemaFieldNameError(value, existingFields, outputField.id))
 
-  const customActionInsertCells = SELECTION_TOOLBAR_CUSTOM_ACTION_TOKENS.map((token) => ({
-    text: getSelectionToolbarCustomActionTokenCellText(token),
-    description: i18n.t(`options.selectionToolbar.customActions.form.tokens.${token}`),
-  }))
+  const customActionInsertCells = getCustomActionInsertCells()
 
   useEffect(() => {
     if (open) {

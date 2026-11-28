@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { clamp } from "@/utils/utils"
 
@@ -156,16 +156,12 @@ function getViewportVerticalLayout(
   viewportSize: number,
 ) {
   const size = Math.min(preferredSize, viewportSize)
-  const maxOffset = Math.max(viewportSize - size, 0)
   const preferredOffset =
     preferredLayout.mode === "bottom"
       ? viewportSize - size - preferredLayout.offset
       : preferredLayout.offset
 
-  return {
-    offset: clamp(preferredOffset, 0, maxOffset),
-    size,
-  }
+  return getViewportAxisLayout(preferredOffset, preferredSize, viewportSize)
 }
 
 function getPopoverRect(elementRef: React.RefObject<HTMLDivElement | null>) {
@@ -197,7 +193,7 @@ export function useSelectionPopoverLayout({
   const suppressResizeObserverRef = useRef(false)
   const isDraggingRef = useRef(false)
   const [position, setPosition] = useState<Position | null>(null)
-  const [isDragging, setDragging] = useReducer((_state: boolean, next: boolean) => next, false)
+  const [isDragging, setDragging] = useState(false)
 
   const cancelScheduledViewportLayout = useCallback(() => {
     if (resizeFrameRef.current === null) {

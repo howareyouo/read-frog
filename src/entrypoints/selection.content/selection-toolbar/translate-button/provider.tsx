@@ -1,6 +1,4 @@
 import { LANG_CODE_TO_EN_NAME } from "@read-frog/definitions"
-import type { Hotkey } from "@tanstack/hotkeys"
-import { HotkeyManager } from "@tanstack/hotkeys"
 import { useAtomValue, useSetAtom } from "jotai"
 import type { ReactNode } from "react"
 import {
@@ -19,6 +17,7 @@ import type { BackgroundTextStreamSnapshot } from "@/types/background-stream"
 import type { LLMProviderConfig, ProviderConfig } from "@/types/config/provider"
 import { isLLMProviderConfig, isTranslateProviderConfig } from "@/types/config/provider"
 import { configFieldsAtomMap, writeConfigAtom } from "@/utils/atoms/config"
+import { tryRegisterConfiguredHotkey } from "@/utils/configured-hotkey"
 import { buildFeatureProviderSelectionPatch } from "@/utils/constants/feature-providers"
 import { streamBackgroundText } from "@/utils/content-script/background-stream-client"
 import { prepareTranslationText } from "@/utils/host/translate/text-preparation"
@@ -26,10 +25,6 @@ import { translateTextCore } from "@/utils/host/translate/translate-text"
 import { getLightWebPageContext } from "@/utils/host/translate/webpage-context"
 import { getOrGenerateWebPageSummary } from "@/utils/host/translate/webpage-summary"
 import { onMessage } from "@/utils/message"
-import {
-  isPageTranslationShortcutEmpty,
-  isValidConfiguredPageTranslationShortcut,
-} from "@/utils/page-translation-shortcut"
 import { getTranslatePromptFromConfig } from "@/utils/prompts/translate"
 import { nextFeatureProviderIndex } from "@/utils/providers/feature-provider-resolver"
 import { buildLocalGenerateTextParams } from "@/utils/providers/generate-params"
@@ -48,6 +43,11 @@ import { useStreamingLlmTask } from "../use-streaming-llm-task"
 import { TargetLanguageSelector } from "./target-language-selector"
 import { TranslationContent } from "./translation-content"
 
+/**
+ * Anchor is optional: `prepareToolbarOpen` reuses the live session's anchor
+ * (owned by the popover), while context-menu/shortcut resolvers always carry
+ * one.
+ */
 interface SelectionTranslatePendingOpenRequest {
   anchor?: { x: number; y: number }
   session: SelectionSession
@@ -369,29 +369,15 @@ export function SelectionTranslationProvider({ children }: { children: ReactNode
     })
   }, [commitOpenRequest, selectionSession])
 
-  const resolveContextMenuRequest = useCallback((): SelectionTranslatePendingOpenRequest | null => {
-    const request = resolveContextMenuOpenRequest()
-    if (!request) {
-      return null
-    }
+  const resolveContextMenuRequest = useCallback(
+    (): SelectionTranslatePendingOpenRequest | null => resolveContextMenuOpenRequest(),
+    [resolveContextMenuOpenRequest],
+  )
 
-    return {
-      anchor: request.anchor,
-      session: request.session,
-    }
-  }, [resolveContextMenuOpenRequest])
-
-  const resolveShortcutRequest = useCallback((): SelectionTranslatePendingOpenRequest | null => {
-    const request = resolveShortcutOpenRequest()
-    if (!request) {
-      return null
-    }
-
-    return {
-      anchor: request.anchor,
-      session: request.session,
-    }
-  }, [resolveShortcutOpenRequest])
+  const resolveShortcutRequest = useCallback(
+    (): SelectionTranslatePendingOpenRequest | null => resolveShortcutOpenRequest(),
+    [resolveShortcutOpenRequest],
+  )
 
   const openSelectionTranslationRequest = useCallback(
     (
@@ -422,29 +408,9 @@ export function SelectionTranslationProvider({ children }: { children: ReactNode
   }, [openSelectionTranslationRequest, resolveShortcutRequest])
 
   useEffect(() => {
-    const shortcut = selectionToolbar.features.translate.shortcut
-    if (
-      isPageTranslationShortcutEmpty(shortcut) ||
-      !isValidConfiguredPageTranslationShortcut(shortcut)
-    ) {
-      return undefined
-    }
-
-    const registration = HotkeyManager.getInstance().register(
-      shortcut as Hotkey,
-      () => {
-        openFromShortcut()
-      },
-      {
-        ignoreInputs: true,
-        preventDefault: true,
-        stopPropagation: true,
-      },
-    )
-
-    return () => {
-      registration.unregister()
-    }
+    return tryRegisterConfiguredHotkey(selectionToolbar.features.translate.shortcut, () => {
+      openFromShortcut()
+    })
   }, [openFromShortcut, selectionToolbar.features.translate.shortcut])
 
   useEffect(() => {

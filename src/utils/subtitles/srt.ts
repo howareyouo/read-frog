@@ -1,10 +1,10 @@
 import { saveAs } from "@/utils/download"
+import { WHITESPACE_PATTERN } from "@/utils/subtitles/text"
 import type { SubtitlesFragment } from "@/utils/subtitles/types"
 
 const INVALID_FILENAME_CHARS_PATTERN = /[<>:"/\\|?*]/g
 const TRAILING_FILENAME_CHARS_PATTERN = /[. ]+$/g
 const LINE_BREAK_PATTERN = /\r?\n/
-const WHITESPACE_PATTERN = /\s+/g
 const MAX_FILENAME_LENGTH = 80
 
 function pad(value: number, size: number): string {

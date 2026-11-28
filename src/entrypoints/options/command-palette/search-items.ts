@@ -2,7 +2,7 @@ import type { GeneratedI18nStructure } from "#i18n"
 
 type I18nKey = keyof GeneratedI18nStructure
 
-export interface SearchItem {
+interface SearchItem {
   sectionId: string
   route: string
   titleKey: string

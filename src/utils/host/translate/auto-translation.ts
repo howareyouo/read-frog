@@ -3,28 +3,27 @@ import type { Config } from "@/types/config/config"
 import { getFinalSourceCode } from "@/utils/config/languages"
 import { matchDomainPattern } from "@/utils/url"
 
-export async function shouldEnableAutoTranslation(
+export function shouldEnableAutoTranslation(
   url: string,
   detectedCodeOrUnd: LangCodeISO6393 | "und",
   config: Config,
-): Promise<boolean> {
-  const autoTranslatePatterns = config?.pageTranslation.page.autoTranslatePatterns
-  const neverAutoTranslatePatterns = config?.pageTranslation.page.neverAutoTranslatePatterns
-  const autoTranslateLanguages = config?.pageTranslation.page.autoTranslateLanguages
-  const { sourceCode } = config?.language || {}
+): boolean {
+  const { autoTranslatePatterns, neverAutoTranslatePatterns, autoTranslateLanguages } =
+    config.pageTranslation.page
+  const { sourceCode } = config.language
 
-  const doesMatchNeverTranslatePattern =
-    neverAutoTranslatePatterns?.some((pattern) => matchDomainPattern(url, pattern)) ?? false
+  const doesMatchNeverTranslatePattern = neverAutoTranslatePatterns.some((pattern) =>
+    matchDomainPattern(url, pattern),
+  )
   if (doesMatchNeverTranslatePattern) {
     return false
   }
 
-  const doesMatchPattern =
-    autoTranslatePatterns?.some((pattern) => matchDomainPattern(url, pattern)) ?? false
+  const doesMatchPattern = autoTranslatePatterns.some((pattern) => matchDomainPattern(url, pattern))
 
   const doesMatchLanguage =
     detectedCodeOrUnd !== "und" &&
-    (autoTranslateLanguages?.includes(getFinalSourceCode(sourceCode, detectedCodeOrUnd)) ?? false)
+    autoTranslateLanguages.includes(getFinalSourceCode(sourceCode, detectedCodeOrUnd))
 
   return doesMatchPattern || doesMatchLanguage
 }

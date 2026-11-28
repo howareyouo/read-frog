@@ -51,7 +51,7 @@ function findPreviewEnd(text: string): number {
  * Custom actions carry no description of their own, so the head of their system prompt stands
  * in for one. Newlines and markdown headings are collapsed to keep it to a single line.
  */
-export function toSystemPromptPreview(action: SelectionToolbarCustomAction): string {
+function toSystemPromptPreview(action: SelectionToolbarCustomAction): string {
   const singleLine = (action.systemPrompt.trim() || action.prompt).replace(/\s+/g, " ").trim()
   const end = findPreviewEnd(singleLine)
   if (end >= singleLine.length) {

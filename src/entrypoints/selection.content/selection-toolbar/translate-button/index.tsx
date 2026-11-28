@@ -5,7 +5,6 @@ import { SelectionPopover } from "@/components/ui/selection-popover"
 import { configFieldsAtomMap } from "@/utils/atoms/config"
 import { i18n } from "@/utils/i18n"
 import { formatHotkeyParts } from "@/utils/os"
-import { isPageTranslationShortcutEmpty } from "@/utils/page-translation-shortcut"
 import { SelectionToolbarTooltip } from "../../components/selection-tooltip"
 import { useSelectionTranslationPopover } from "./provider"
 
@@ -13,8 +12,7 @@ export function TranslateButton() {
   const { prepareToolbarOpen } = useSelectionTranslationPopover()
   const selectionToolbar = useAtomValue(configFieldsAtomMap.selectionToolbar)
   const triggerLabel = i18n.t("action.translation")
-  const shortcut = selectionToolbar.features.translate.shortcut
-  const shortcutParts = isPageTranslationShortcutEmpty(shortcut) ? [] : formatHotkeyParts(shortcut)
+  const shortcutParts = formatHotkeyParts(selectionToolbar.features.translate.shortcut)
   const tooltipContent =
     shortcutParts.length > 0 ? (
       <span className="inline-flex items-center gap-2">

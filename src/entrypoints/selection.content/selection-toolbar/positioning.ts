@@ -2,12 +2,12 @@ import { clamp } from "@/utils/utils"
 import type { SelectionRangeSnapshot } from "../utils"
 import { toLiveRange } from "../utils"
 
-export interface ViewportPoint {
+interface ViewportPoint {
   x: number
   y: number
 }
 
-export interface ViewportRect {
+interface ViewportRect {
   top: number
   right: number
   bottom: number
@@ -16,7 +16,7 @@ export interface ViewportRect {
   height: number
 }
 
-export interface SelectionAnchorTracker {
+interface SelectionAnchorTracker {
   ranges: SelectionRangeSnapshot[]
   reference: {
     rangeIndex: number
@@ -27,7 +27,7 @@ export interface SelectionAnchorTracker {
   lastAnchor: ViewportPoint
 }
 
-export type SelectionAnchorMeasurement =
+type SelectionAnchorMeasurement =
   | {
       status: "visible" | "offscreen"
       anchor: ViewportPoint

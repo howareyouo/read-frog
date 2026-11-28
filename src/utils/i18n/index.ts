@@ -98,12 +98,12 @@ function rawT(key: string, substitutions?: Substitution[]): string {
  * (background, popup, options, each content script) after config is loaded, before
  * render. Idempotent — a second call just switches the language.
  */
-export async function initI18n(uiLanguage: UiLanguage = "auto"): Promise<void> {
+export function initI18n(uiLanguage: UiLanguage = "auto"): void {
   activeLocale = resolveUiLocale(uiLanguage)
 }
 
 /** Switch the active UI language (synchronous — both dictionaries are bundled). */
-export async function setUiLanguage(uiLanguage: UiLanguage): Promise<void> {
+export function setUiLanguage(uiLanguage: UiLanguage): void {
   activeLocale = resolveUiLocale(uiLanguage)
 }
 

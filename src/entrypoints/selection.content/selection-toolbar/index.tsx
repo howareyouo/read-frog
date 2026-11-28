@@ -282,13 +282,14 @@ export function SelectionToolbar() {
     ],
   )
 
-  useLayoutEffect(() => {
-    updatePosition({ remeasureSelection: true })
-  }, [updatePosition, externalSelectionTick])
-
   const syncToolbarPositionToViewport = useCallback(() => {
     updatePosition({ remeasureSelection: true })
   }, [updatePosition])
+
+  useLayoutEffect(syncToolbarPositionToViewport, [
+    syncToolbarPositionToViewport,
+    externalSelectionTick,
+  ])
 
   useViewportChangeEvents(isSelectionToolbarVisible, syncToolbarPositionToViewport, {
     extraScrollTargets: selectionScrollTargetsRef,

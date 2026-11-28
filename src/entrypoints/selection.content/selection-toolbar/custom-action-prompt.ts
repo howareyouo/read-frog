@@ -1,7 +1,7 @@
 import type { SelectionToolbarCustomActionOutputField } from "@/types/config/selection-toolbar"
 import { getSelectionToolbarCustomActionTokenCellText } from "@/utils/constants/custom-action"
 
-export interface SelectionToolbarCustomActionPromptTokens {
+interface SelectionToolbarCustomActionPromptTokens {
   selection: string
   paragraphs: string
   targetLanguage: string
@@ -56,7 +56,7 @@ function formatStructuredOutputField(
   ].join("\n")
 }
 
-export function buildStructuredOutputFieldList(
+function buildStructuredOutputFieldList(
   outputSchema: StructuredOutputField[],
   tokens: SelectionToolbarCustomActionPromptTokens,
 ) {

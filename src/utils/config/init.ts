@@ -33,14 +33,12 @@ export async function initializeConfig(): Promise<InitializeConfigResult> {
   ])
 
   let config: Config
-  let didConfigChange = false
   let isFreshInstall = false
 
   if (!storedConfig) {
     // Initialize locale before building defaults used by this browser context.
     await initI18n(DEFAULT_CONFIG.uiLanguage)
     config = buildFreshDefaultConfig()
-    didConfigChange = true
     isFreshInstall = true
   } else {
     config = storedConfig
@@ -61,38 +59,27 @@ export async function initializeConfig(): Promise<InitializeConfigResult> {
     }
     await initI18n(DEFAULT_CONFIG.uiLanguage)
     config = buildFreshDefaultConfig()
-    didConfigChange = true
     // The rebuilt config is untouched defaults, so recovered users get the
     // same one-time provider selection a genuine fresh install does.
     isFreshInstall = true
   } else {
     config = parsedConfig.data
-    didConfigChange = parsedConfig.data !== storedConfig
   }
 
   if (import.meta.env.DEV) {
-    const apiKeyResult = applyAPIKeysFromEnv(config)
-    config = apiKeyResult.config
-    didConfigChange = didConfigChange || apiKeyResult.changed
-
-    const betaResult = applyDevBetaExperience(config)
-    config = betaResult.config
-    didConfigChange = didConfigChange || betaResult.changed
+    config = applyAPIKeysFromEnv(config).config
+    config = applyDevBetaExperience(config).config
   }
 
-  const didMetaNeedUpdate =
-    configMeta?.schemaVersion !== CONFIG_SCHEMA_VERSION || configMeta?.lastModifiedAt === undefined
-
-  if (didConfigChange) {
-    await storage.setItem<Config>(CONFIG_STORAGE_ITEM, config)
-  }
-
-  if (didConfigChange || didMetaNeedUpdate) {
-    await storage.setMeta<ConfigMeta>(CONFIG_STORAGE_ITEM, {
-      schemaVersion: CONFIG_SCHEMA_VERSION,
-      lastModifiedAt: configMeta?.lastModifiedAt ?? Date.now(),
-    })
-  }
+  // Always persist on init: safeParse rebuilds the config object (so a
+  // reference comparison can never detect "unchanged"), and the DEV block may
+  // patch env keys / the beta flag. Refreshing the store on every background
+  // start is what keeps schema upgrades and DEV patches durable.
+  await storage.setItem<Config>(CONFIG_STORAGE_ITEM, config)
+  await storage.setMeta<ConfigMeta>(CONFIG_STORAGE_ITEM, {
+    schemaVersion: CONFIG_SCHEMA_VERSION,
+    lastModifiedAt: configMeta?.lastModifiedAt ?? Date.now(),
+  })
 
   return { isFreshInstall }
 }

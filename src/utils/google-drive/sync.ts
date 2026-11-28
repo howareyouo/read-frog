@@ -76,18 +76,24 @@ export async function syncConfig(): Promise<SyncResult> {
         email,
         lastSyncedAt: now,
       })
+    const downloadRemote = async (remote: ConfigValueAndMeta): Promise<SyncResult> => {
+      await setLocalConfigAndMeta(remote.value, remote.meta)
+      await recordSynced(remote)
+      return { status: "success", action: "downloaded" }
+    }
+    const uploadLocal = async (): Promise<SyncResult> => {
+      await setRemoteConfigAndMeta(localConfigValueAndMeta)
+      await recordSynced(localConfigValueAndMeta)
+      return { status: "success", action: "uploaded" }
+    }
 
     if (email !== lastSyncedConfigValueAndMeta?.meta.email) {
       if (remoteConfigValueAndMeta) {
         logger.info("Remote config found, saving remote config")
-        await setLocalConfigAndMeta(remoteConfigValueAndMeta.value, remoteConfigValueAndMeta.meta)
-        await recordSynced(remoteConfigValueAndMeta)
-        return { status: "success", action: "downloaded" }
+        return await downloadRemote(remoteConfigValueAndMeta)
       }
       logger.info("No remote config found, uploading local config")
-      await setRemoteConfigAndMeta(localConfigValueAndMeta)
-      await recordSynced(localConfigValueAndMeta)
-      return { status: "success", action: "uploaded" }
+      return await uploadLocal()
     }
 
     // Check if both local and remote changed since last sync
@@ -133,14 +139,10 @@ export async function syncConfig(): Promise<SyncResult> {
       }
     } else if (localChangedSinceSync) {
       logger.info("Local config is newer, uploading local config")
-      await setRemoteConfigAndMeta(localConfigValueAndMeta)
-      await recordSynced(localConfigValueAndMeta)
-      return { status: "success", action: "uploaded" }
+      return await uploadLocal()
     } else if (remoteChangedSinceSync) {
       logger.info("Remote config is newer, downloading remote config")
-      await setLocalConfigAndMeta(remoteConfigValueAndMeta.value, remoteConfigValueAndMeta.meta)
-      await recordSynced(remoteConfigValueAndMeta)
-      return { status: "success", action: "downloaded" }
+      return await downloadRemote(remoteConfigValueAndMeta)
     }
     logger.info("No changes, skipping sync")
     await recordSynced(localConfigValueAndMeta)

@@ -5,7 +5,7 @@ import {
 } from "@/utils/batch-request-record"
 
 /** The window the saving is read over, in days, today included. */
-export const SAVING_WINDOW_DAYS = 7
+const SAVING_WINDOW_DAYS = 7
 
 /**
  * The share of requests batching folded away over the last week, as whole percent. `null` while

@@ -1,7 +1,7 @@
 import { NOTRANSLATE_CLASS } from "@/utils/constants/dom-labels"
 import { getParentNodeAcrossShadow, type SelectionRangeSnapshot } from "../utils"
 
-export const MODAL_DIALOG_HOST_SLOT_ATTRIBUTE = "data-read-frog-modal-dialog-host-slot"
+const MODAL_DIALOG_HOST_SLOT_ATTRIBUTE = "data-read-frog-modal-dialog-host-slot"
 
 const MAX_OVERLAY_Z_INDEX = "2147483647"
 const CALIBRATION_TOLERANCE = 1
@@ -29,7 +29,7 @@ const MODAL_HOST_SLOT_STYLES = [
   ["z-index", MAX_OVERLAY_Z_INDEX],
 ] as const
 
-export interface ModalDialogHostSlotCalibration {
+interface ModalDialogHostSlotCalibration {
   aligned: boolean
   errorX: number
   errorY: number
@@ -86,7 +86,7 @@ function collectMutationObserverTargets(dialog: HTMLDialogElement) {
   return targets
 }
 
-export function findSelectionModalDialog(ranges: SelectionRangeSnapshot[]) {
+function findSelectionModalDialog(ranges: SelectionRangeSnapshot[]) {
   const boundaryNodes = new Set<Node>()
 
   for (const range of ranges) {
@@ -112,7 +112,7 @@ export function findSelectionModalDialog(ranges: SelectionRangeSnapshot[]) {
   return resolvedDialog
 }
 
-export function createModalDialogHostSlot(document: Document) {
+function createModalDialogHostSlot(document: Document) {
   const slot = document.createElement("read-frog-modal-dialog-host-slot")
   slot.classList.add(NOTRANSLATE_CLASS)
   slot.setAttribute(MODAL_DIALOG_HOST_SLOT_ATTRIBUTE, "")
@@ -129,7 +129,7 @@ function readPixelStyle(element: HTMLElement, property: "left" | "top") {
   return Number.isFinite(value) ? value : 0
 }
 
-export function calibrateModalDialogHostSlot(slot: HTMLElement): ModalDialogHostSlotCalibration {
+function calibrateModalDialogHostSlot(slot: HTMLElement): ModalDialogHostSlotCalibration {
   const view = slot.ownerDocument.defaultView
   if (!view) {
     return { aligned: false, errorX: Number.POSITIVE_INFINITY, errorY: Number.POSITIVE_INFINITY }

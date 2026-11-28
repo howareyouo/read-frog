@@ -1,10 +1,5 @@
-import type { Hotkey } from "@tanstack/hotkeys"
-import { HotkeyManager } from "@tanstack/hotkeys"
 import { getLocalConfig } from "@/utils/config/storage"
-import {
-  isPageTranslationShortcutEmpty,
-  isValidConfiguredPageTranslationShortcut,
-} from "@/utils/page-translation-shortcut"
+import { tryRegisterConfiguredHotkey } from "@/utils/configured-hotkey"
 import type { PageTranslationManager } from "./page-translation"
 
 /**
@@ -13,32 +8,15 @@ import type { PageTranslationManager } from "./page-translation"
  */
 export async function bindTranslationShortcutKey(pageTranslationManager: PageTranslationManager) {
   const config = await getLocalConfig()
-  if (!config || isPageTranslationShortcutEmpty(config.pageTranslation.page.shortcut)) {
+  if (!config) {
     return () => {}
   }
 
-  const shortcut = config.pageTranslation.page.shortcut
-  if (!isValidConfiguredPageTranslationShortcut(shortcut)) {
-    return () => {}
-  }
-
-  const registration = HotkeyManager.getInstance().register(
-    shortcut as Hotkey,
-    () => {
-      if (pageTranslationManager.isActive) {
-        pageTranslationManager.stop({ userInitiated: true })
-      } else {
-        void pageTranslationManager.start()
-      }
-    },
-    {
-      ignoreInputs: true,
-      preventDefault: true,
-      stopPropagation: true,
-    },
-  )
-
-  return () => {
-    registration.unregister()
-  }
+  return tryRegisterConfiguredHotkey(config.pageTranslation.page.shortcut, () => {
+    if (pageTranslationManager.isActive) {
+      pageTranslationManager.stop({ userInitiated: true })
+    } else {
+      void pageTranslationManager.start()
+    }
+  })
 }

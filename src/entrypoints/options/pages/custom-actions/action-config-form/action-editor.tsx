@@ -8,17 +8,13 @@ import { ConfirmActionDialog } from "@/components/ui/confirm-action-dialog"
 import type { SelectionToolbarCustomAction } from "@/types/config/selection-toolbar"
 import { configFieldsAtomMap } from "@/utils/atoms/config"
 import {
-  getSelectionToolbarCustomActionTokenCellText,
-  SELECTION_TOOLBAR_CUSTOM_ACTION_TOKENS,
-} from "@/utils/constants/custom-action"
-import {
   duplicateSelectionToolbarAction,
   getSelectionToolbarActions,
   replaceSelectionToolbarAction,
 } from "@/utils/custom-actions"
 import { i18n } from "@/utils/i18n"
 import { selectedCustomActionIdAtom } from "../atoms"
-import { formOpts, useAppForm } from "./form"
+import { formOpts, getCustomActionInsertCells, useAppForm } from "./form"
 import { IconField as IconFormField } from "./icon-field"
 import { NameField as NameFormField } from "./name-field"
 import {
@@ -57,7 +53,7 @@ interface ActionEditorContextValue {
 
 const ActionEditorContext = createContext<ActionEditorContextValue | null>(null)
 
-export function useActionEditor() {
+function useActionEditor() {
   const context = useContext(ActionEditorContext)
   if (!context) {
     throw new Error("ActionEditor components must be rendered inside an ActionEditor Provider")
@@ -174,13 +170,6 @@ function ProviderField() {
   return <ProviderFormField form={form} />
 }
 
-function getActionInsertCells() {
-  return SELECTION_TOOLBAR_CUSTOM_ACTION_TOKENS.map((token) => ({
-    text: getSelectionToolbarCustomActionTokenCellText(token),
-    description: i18n.t(`options.selectionToolbar.customActions.form.tokens.${token}`),
-  }))
-}
-
 function TokenTextareaField({
   name,
   label,
@@ -200,7 +189,7 @@ function TokenTextareaField({
           formForSubmit={form}
           label={label}
           className={className}
-          insertCells={getActionInsertCells()}
+          insertCells={getCustomActionInsertCells()}
           readOnly={readOnly}
         />
       )}

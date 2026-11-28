@@ -7,7 +7,6 @@ import type { TranslationMode as TranslationModeType } from "@/types/config/tran
 import { configAtom, configFieldsAtomMap } from "@/utils/atoms/config"
 import { i18n } from "@/utils/i18n"
 import { formatHotkeyParts } from "@/utils/os"
-import { isPageTranslationShortcutEmpty } from "@/utils/page-translation-shortcut"
 import { canEnterTranslationOnlyMode } from "@/utils/providers/translation-only-gate"
 import { cn } from "@/utils/styles/utils"
 
@@ -47,9 +46,7 @@ export default function TranslationModeSelector() {
   // and the click becomes a no-op with the reason shown in the tooltip.
   const nextModeBlocked = nextMode === "translationOnly" && !canEnterTranslationOnlyMode(config)
   const actionLabel = i18n.t(tooltipKey.action)
-  const shortcutParts = isPageTranslationShortcutEmpty(translateConfig.modeShortcut)
-    ? []
-    : formatHotkeyParts(translateConfig.modeShortcut)
+  const shortcutParts = formatHotkeyParts(translateConfig.modeShortcut)
 
   const handleModeToggle = () => {
     if (nextModeBlocked) return

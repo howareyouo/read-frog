@@ -169,10 +169,6 @@ export const pageCustomPromptsConfigSchema = createCustomPromptsConfigSchema(
   BUILT_IN_PAGE_TRANSLATE_PROMPT_IDS,
 )
 
-// Backwards-compatible export for the shared prompt configurator. Page
-// translation is the only surface with more than one built-in prompt.
-export const customPromptsConfigSchema = pageCustomPromptsConfigSchema
-
 export const pageTranslationShortcutSchema = z.string().superRefine((shortcut, ctx) => {
   if (isPageTranslationShortcutEmpty(shortcut)) {
     return
@@ -213,7 +209,7 @@ export const translateConfigSchema = z.object({
     skipLanguages: z.array(langCodeISO6393Schema),
   }),
   enableAIContentAware: z.boolean(),
-  customPromptsConfig: customPromptsConfigSchema,
+  customPromptsConfig: pageCustomPromptsConfigSchema,
   requestQueueConfig: requestQueueConfigSchema,
   batchQueueConfig: batchQueueConfigSchema,
   translationNodeStyle: translationNodeStyleConfigSchema,

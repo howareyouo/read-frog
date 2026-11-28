@@ -19,7 +19,7 @@ import { useTheme } from "../providers/theme-provider"
 type ProviderSelectorLabelKey = "translateService.llmModels" | "translateService.normalTranslator"
 type ProviderSelectorTriggerSize = ComponentProps<typeof SelectTrigger>["size"]
 
-export interface ProviderSelectorGroup {
+interface ProviderSelectorGroup {
   labelKey: ProviderSelectorLabelKey
   providers: ProviderSelectorOption[]
 }

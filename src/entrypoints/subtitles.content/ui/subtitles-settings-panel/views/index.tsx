@@ -6,7 +6,7 @@ import { StyleView } from "./style"
 export type ViewId = "main" | "style"
 export const ROOT_VIEW = "main" satisfies ViewId
 
-export interface SubpageConfig {
+interface SubpageConfig {
   id: Exclude<ViewId, "main">
   // Resolved lazily (thunk) so a runtime UI-language switch re-reads it at render
   // instead of freezing the string at module-import time.
@@ -16,7 +16,7 @@ export interface SubpageConfig {
   hidden?: boolean
 }
 
-export const SUBPAGES: SubpageConfig[] = [
+const SUBPAGES: SubpageConfig[] = [
   {
     id: "style",
     title: () => i18n.t("options.videoSubtitles.style.title"),

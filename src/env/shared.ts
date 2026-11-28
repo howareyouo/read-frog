@@ -1,17 +1,17 @@
 import { z } from "zod"
 
-export const PRODUCTION_EXTENSION_ENV_DEFAULTS = {
+const PRODUCTION_EXTENSION_ENV_DEFAULTS = {
   WXT_WEBSITE_URL: "https://www.readfrog.app",
   WXT_OFFICIAL_SITE_ORIGINS: "https://readfrog.app,https://www.readfrog.app",
 } as const
 
-export const LOCAL_EXTENSION_ENV_DEFAULTS = {
+const LOCAL_EXTENSION_ENV_DEFAULTS = {
   WXT_WEBSITE_URL: "https://localhost:8877",
   WXT_OFFICIAL_SITE_ORIGINS: "http://localhost:8888,https://localhost:8877",
 } as const
 
 type RawEnvValue = string | boolean | undefined
-export type RawExtensionEnv = Record<string, RawEnvValue>
+type RawExtensionEnv = Record<string, RawEnvValue>
 
 const rawBooleanSchema = z
   .union([z.stringbool({ truthy: ["true"], falsy: ["false"] }), z.boolean()])

@@ -201,7 +201,7 @@ function isRateLimitRequestErrorMeta(meta: RequestErrorMeta): boolean {
   return meta.kind === "rate-limit" || meta.statusCode === 429
 }
 
-function isQueueFatalRequestErrorMeta(meta: RequestErrorMeta): boolean {
+export function isQueueFatalRequestErrorMeta(meta: RequestErrorMeta): boolean {
   // "access-denied" marks hosted hard denials (quota exhausted / tier
   // restricted / unauthenticated): every queued sibling would fail
   // identically, so drain like 401/403/404. Draining also fails unrelated
