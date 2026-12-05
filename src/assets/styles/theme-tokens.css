@@ -74,6 +74,10 @@
   /* Three pulses, 2.7s end to end — kept in sync with
      PROVIDER_FIELD_HIGHLIGHT_DURATION_MS, which clears the class afterwards. */
   --animate-ring-flash: ring-flash 0.9s ease-out 3;
+  /* LoadingDots variant for tight icon buttons: the built-in `animate-bounce`
+     only travels 25% of the dot height (≈1.5px), invisible at icon size; this
+     one jumps a full dot height so the test-in-progress state reads clearly. */
+  --animate-loading-dots-lg: loading-dots-lg 1s ease-in-out infinite;
 
   /* Pulses a field into the look `Input` already gives `aria-invalid` — destructive border,
      3px destructive ring — without claiming the field is actually invalid.
@@ -84,6 +88,19 @@
     40% {
       border-color: var(--rf-ring-flash-border);
       box-shadow: 0 0 0 3px var(--rf-ring-flash-ring);
+    }
+  }
+
+  /* Same -25%→0 bounce as Tailwind's, but keyed to the dot's own height so the
+     amplitude scales with the dot; the built-in utility is a fixed 25% of the
+     animated element, which is why it reads as a shiver at icon size. */
+  @keyframes loading-dots-lg {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-100%);
     }
   }
 
@@ -314,6 +331,7 @@
     .animate-subtitle-pending-appear,
     .animate-subtitle-fade-in,
     .animate-ring-flash,
+    .animate-loading-dots-lg,
     .animate-rf-thinking-morph,
     .animate-rf-pop-in,
     .animate-rf-tooltip-in,

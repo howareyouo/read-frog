@@ -34,7 +34,7 @@ function renderTwoButtons() {
   )
 }
 
-const spinnerClass = "animate-bounce"
+const spinnerClass = "animate-loading-dots-lg"
 
 function getButton(container: HTMLElement, index: number) {
   const button = container.querySelectorAll("button")[index]

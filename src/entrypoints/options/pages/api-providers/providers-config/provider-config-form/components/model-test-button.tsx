@@ -22,7 +22,7 @@ function ModelTestStateIcon({
   isError: boolean
 }) {
   if (isPending) {
-    return <LoadingDots className="scale-75" />
+    return <LoadingDots className="scale-75" strong />
   }
   if (isSuccess) {
     return <Icon icon="tabler:check" className="size-3.5 text-green-600 dark:text-green-400" />
