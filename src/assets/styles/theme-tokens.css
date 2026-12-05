@@ -76,8 +76,9 @@
   --animate-ring-flash: ring-flash 0.9s ease-out 3;
   /* LoadingDots variant for tight icon buttons: the built-in `animate-bounce`
      only travels 25% of the dot height (≈1.5px), invisible at icon size; this
-     one jumps a full dot height so the test-in-progress state reads clearly. */
-  --animate-loading-dots-lg: loading-dots-lg 1s ease-in-out infinite;
+     one travels half a dot height with a snappier cycle so the pending state
+     reads clearly without jumping over the neighbors. */
+  --animate-loading-dots-lg: loading-dots-lg 0.6s ease-in-out infinite;
 
   /* Pulses a field into the look `Input` already gives `aria-invalid` — destructive border,
      3px destructive ring — without claiming the field is actually invalid.
@@ -100,7 +101,7 @@
       transform: translateY(0);
     }
     50% {
-      transform: translateY(-100%);
+      transform: translateY(-50%);
     }
   }
 
