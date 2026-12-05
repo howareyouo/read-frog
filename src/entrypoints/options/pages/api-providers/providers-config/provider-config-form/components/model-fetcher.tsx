@@ -248,7 +248,8 @@ export function ModelFetcher({
   // Batch connectivity test over the visible models with a small worker pool.
   // Same pinned-key, pinned-model request the per-row test button sends; each
   // row's icon tracks its test live, and a passing model is checked the moment
-  // it answers instead of waiting for the whole batch.
+  // it answers instead of waiting for the whole batch. Failing models are
+  // deselected right away — unlike the per-row test, which leaves state alone.
   const handleTestAndSelect = async () => {
     if (isDisabled || testProgress || visibleModels.length === 0) return
     const list = visibleModels
@@ -264,8 +265,10 @@ export function ModelFetcher({
         setBatchResults((results) => ({ ...results, [modelId]: "success" }))
         onToggleFavorite(modelId, true)
       } catch {
-        // Unreachable model: leave it unchecked and keep the batch going.
+        // Unreachable model: uncheck it (a batch failure must deselect, the
+        // single-row test button deliberately doesn't) and keep the batch going.
         setBatchResults((results) => ({ ...results, [modelId]: "error" }))
+        onToggleFavorite(modelId, false)
       }
       setTestProgress((progress) =>
         progress ? { ...progress, done: progress.done + 1 } : progress,
