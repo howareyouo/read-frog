@@ -8,6 +8,7 @@ import { prepareTranslationText } from "@/utils/host/translate/text-preparation"
 import { getTranslatePrompt } from "@/utils/prompts/translate"
 import type { SerializableProviderRef } from "@/utils/providers/provider-ref"
 import { getProviderCacheIdentity } from "@/utils/providers/provider-ref"
+import { buildHashComponents } from "./build-hash-components"
 import { normalizeWebPagePromptContext } from "./prompt-context"
 
 export async function buildWebPageHashComponents(
@@ -20,62 +21,67 @@ export async function buildWebPageHashComponents(
   webPageContext?: WebPagePromptContext,
   providerCacheIdentity?: string,
 ): Promise<string[]> {
-  const preparedText = prepareTranslationText(text)
-  const normalizedWebPageContext = normalizeWebPagePromptContext(webPageContext)
   const providerConfig = providerRef.config
-  const hashComponents = [
-    preparedText,
-    // Rotation-stable surfaces pass the provider-SET identity here; the
-    // fallback keeps per-provider invalidation for single-dispatch callers.
-    providerCacheIdentity ?? getProviderCacheIdentity(providerRef),
-    partialLangConfig.sourceCode,
-    partialLangConfig.targetCode,
-  ]
+  // Rotation-stable surfaces pass the provider-SET identity here; the fallback
+  // keeps per-provider invalidation for single-dispatch callers.
+  const providerIdentity = providerCacheIdentity ?? getProviderCacheIdentity(providerRef)
+  const preparedText = prepareTranslationText(text)
 
   if (!isLLMProviderConfig(providerConfig)) {
-    // The provider request depends on the text format (escaping / textType), so
-    // cache entries must too. This component also orphans entries cached before
-    // the format-aware pipeline existed, which could hold corrupted output.
-    hashComponents.push(`textFormat:${textFormat}`)
-    // Pushed only when the flag actually changes the provider request —
-    // today that is Google alone — so cache entries written before the flag
-    // existed stay valid and identical Microsoft/DeepL requests are not
-    // fragmented. Flagged Google requests get fresh entries (any old
-    // collapsed-line output for the same text is orphaned rather than
-    // reused).
-    if (preserveLineBreaks && providerConfig.provider === "google-translate") {
-      hashComponents.push("preserveLineBreaks:true")
-    }
-    return hashComponents
+    return buildHashComponents({
+      text,
+      langConfig: partialLangConfig,
+      providerIdentity,
+      isLlm: false,
+      enableAIContentAware,
+      buildNonLlmComponents: () => {
+        const components = [`textFormat:${textFormat}`]
+        // Pushed only when the flag actually changes the provider request —
+        // today that is Google alone — so cache entries written before the flag
+        // existed stay valid and identical Microsoft/DeepL requests are not
+        // fragmented.
+        if (preserveLineBreaks && providerConfig.provider === "google-translate") {
+          components.push("preserveLineBreaks:true")
+        }
+        return components
+      },
+    })
   }
 
-  const targetLangName = LANG_CODE_TO_EN_NAME[partialLangConfig.targetCode]
-  const { systemPrompt, prompt } = await getTranslatePrompt(targetLangName, preparedText, {
-    isBatch: true,
-    context: normalizedWebPageContext,
+  const normalizedWebPageContext = normalizeWebPagePromptContext(webPageContext)
+
+  return buildHashComponents({
+    text,
+    langConfig: partialLangConfig,
+    providerIdentity,
+    isLlm: true,
+    enableAIContentAware,
+    buildPrompt: () =>
+      getTranslatePrompt(LANG_CODE_TO_EN_NAME[partialLangConfig.targetCode], preparedText, {
+        isBatch: true,
+        context: normalizedWebPageContext,
+      }),
+    buildContentComponents: () => {
+      const components: string[] = []
+      if (enableAIContentAware && normalizedWebPageContext) {
+        if (normalizedWebPageContext.webTitle) {
+          components.push(`webTitle:${normalizedWebPageContext.webTitle}`)
+        }
+        if (normalizedWebPageContext.webDescription) {
+          components.push(`webDescription:${normalizedWebPageContext.webDescription}`)
+        }
+        if (normalizedWebPageContext.webContent) {
+          // Use a substring hash to avoid huge hash inputs while still
+          // differentiating contexts.
+          components.push(`webContent:${normalizedWebPageContext.webContent.slice(0, 1000)}`)
+        }
+        if (normalizedWebPageContext.webSummary) {
+          components.push(`webSummary:${normalizedWebPageContext.webSummary}`)
+        }
+      }
+      return components
+    },
   })
-  hashComponents.push(systemPrompt, prompt)
-  hashComponents.push(
-    enableAIContentAware ? "enableAIContentAware=true" : "enableAIContentAware=false",
-  )
-
-  if (enableAIContentAware && normalizedWebPageContext) {
-    if (normalizedWebPageContext.webTitle) {
-      hashComponents.push(`webTitle:${normalizedWebPageContext.webTitle}`)
-    }
-    if (normalizedWebPageContext.webDescription) {
-      hashComponents.push(`webDescription:${normalizedWebPageContext.webDescription}`)
-    }
-    if (normalizedWebPageContext.webContent) {
-      // Use a substring hash to avoid huge hash inputs while still differentiating contexts.
-      hashComponents.push(`webContent:${normalizedWebPageContext.webContent.slice(0, 1000)}`)
-    }
-    if (normalizedWebPageContext.webSummary) {
-      hashComponents.push(`webSummary:${normalizedWebPageContext.webSummary}`)
-    }
-  }
-
-  return hashComponents
 }
 
 /**

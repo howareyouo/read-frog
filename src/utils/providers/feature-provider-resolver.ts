@@ -6,8 +6,10 @@ import {
   resolveProviderConfigOrNull,
 } from "@/utils/constants/feature-providers"
 import { filterCoolingDownProviders } from "@/utils/providers/provider-cooldown"
+import { createKeyedCursor } from "./keyed-cursor"
 import {
   doesProviderSupportsCapability,
+  getProviderConfigById,
   type ProviderRefForCapability,
   resolveProviderRefForCapability,
 } from "./provider-registry"
@@ -18,7 +20,7 @@ import {
  * with respect to request dispatch, and distributing load across the selected
  * providers does not require persistence.
  */
-const roundRobinCounters = new Map<FeatureKey, number>()
+const featureProviderCursor = createKeyedCursor<FeatureKey>()
 
 /** Per-config-object memo for getFeatureProviderSetCacheIdentity (see there). */
 const setCacheIdentityMemos = new WeakMap<Config, Map<FeatureKey, string>>()
@@ -36,11 +38,7 @@ export function getUsableFeatureProviderIds(config: Config, featureKey: FeatureK
 
 /** Advance and return the index of the next provider to use, cycling through `length`. */
 export function nextFeatureProviderIndex(featureKey: FeatureKey, length: number): number {
-  if (length <= 0) return -1
-  const prev = roundRobinCounters.get(featureKey) ?? -1
-  const next = (prev + 1) % length
-  roundRobinCounters.set(featureKey, next)
-  return next
+  return featureProviderCursor.nextIndex(featureKey, length)
 }
 
 /** Whether any selected provider can serve the feature right now — pure check, does not advance the rotation. */
@@ -158,7 +156,7 @@ export function resolveRotatingProviderRefForFeature(
   let ids = getUsableFeatureProviderIds(config, featureKey)
   if (requireLLM) {
     ids = ids.filter((id) =>
-      isLLMProviderConfig(config.providersConfig.find((provider) => provider.id === id)!),
+      isLLMProviderConfig(getProviderConfigById(config.providersConfig, id)!),
     )
   }
   if (excludeIds?.size) {

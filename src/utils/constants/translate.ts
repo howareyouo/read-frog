@@ -19,7 +19,7 @@ export const DEFAULT_MIN_ITEMS_PER_BATCH = 1
 // without a window the dispatch gate's free slot would flush each cue as its
 // own request (deadlines preempt the window). The webpage queue runs the same
 // value as a ROLLING window (timed from the latest paragraph, only while
-// minItemsPerBatch is above 1 — see batchReadyAtMs).
+// minItemsPerBatch is above 1 — see batch-scheduler.ts).
 export const DEFAULT_BATCH_DELAY_SECONDS = 0.1
 
 export const DEFAULT_BATCH_CONFIG = {

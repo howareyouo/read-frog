@@ -1,5 +1,7 @@
 import { getRandomUUID } from "@/utils/crypto-polyfill"
 import { exponentialBackoffMs } from "@/utils/request/retry-policy"
+import type { SchedulerBatch } from "./batch-scheduler"
+import { decideFlushes } from "./batch-scheduler"
 import { TranslationCancelledError } from "./cancellation"
 import {
   createDeferred,
@@ -30,23 +32,6 @@ export class BatchCountMismatchError extends Error {
 
 const BASE_BACKOFF_DELAY_MS = 1000
 const MAX_BACKOFF_DELAY_MS = 8000
-// While the dispatch gate reports no free slot, re-poll it at least this often
-// (the ETA shrinks as tokens refill downstream).
-const MAX_GATE_POLL_MS = 1000
-// Cap on a single schedule() sleep. A below-min batch with no dispatch slot to
-// take may hold past its window for composition, but only up to
-// MAX_COMPOSITION_HOLD_MS — the cap just keeps the timer short enough to be
-// reliable across service-worker suspensions.
-const MAX_HOLD_WAKE_MS = 30_000
-// How long a below-min batch may keep composing past its window while the
-// dispatch gate is backed up, even though its earliest item is far from due.
-// Without a cap the hold lasts the whole remaining lead time, so a look-ahead
-// prefetch of minutes sat untranslated until playback nearly reached it — the
-// user's configured look-ahead silently did nothing whenever the provider was
-// busy. Past the cap the batch flushes below-min (ignoring the gate); the
-// RequestQueue still orders it by dueAt, so near cues keep their priority and
-// the only cost is a smaller batch.
-const MAX_COMPOSITION_HOLD_MS = 10_000
 // Head start a due item keeps for the flush → request → response round trip:
 // the batch must dispatch this long BEFORE the item's deadline, or the
 // translation lands after the content is needed. Only a starting point — the
@@ -106,8 +91,8 @@ interface PendingBatch<T, R> {
   createdAt: number
   // Set to createdAt and refreshed on every arrival. Min-count-dispatching
   // queues time their compose window from this (rolling window, see
-  // batchReadyAtMs), so a paragraph trickle keeps one batch composing instead
-  // of shipping a fragment every window.
+  // batch-scheduler.ts), so a paragraph trickle keeps one batch composing
+  // instead of shipping a fragment every window.
   lastArrivalAtMs: number
 }
 
@@ -156,7 +141,7 @@ export interface BatchOptions<T, R, TProvider = unknown> {
    * On min-count-dispatching queues the window ROLLS: it closes batchDelay
    * after the LATEST arrival, not the first, so a trickle of paragraphs keeps
    * one batch composing — until the floor is reached or the arrivals stop —
-   * instead of shipping a small fragment every window. See batchReadyAtMs.
+   * instead of shipping a small fragment every window. See batch-scheduler.ts.
    */
   batchDelay: number
   /**
@@ -351,81 +336,33 @@ export class BatchQueue<T, R, TProvider = unknown> {
   private schedule() {
     this.clearScheduleTimer()
 
-    const now = Date.now()
-    const etaMs = this.dispatchGate?.nextDispatchEtaMs() ?? 0
-    // "A dispatch slot is within reach" — the same tolerance the flush test uses.
-    const gateHasSlot = etaMs <= this.batchDelay
-    const batchesToFlush: string[] = []
-    let nextWakeMs = Infinity
-    // Per-queue, not per-batch: whether reaching the minimum is a dispatch
-    // trigger at all (see minCountDispatches).
-    const minCountDispatches = this.minCountDispatches()
-
+    const batches: SchedulerBatch[] = []
     for (const [batchKey, batch] of this.pendingBatchMap.entries()) {
-      const underMin = batch.tasks.length < this.effectiveMinItemsPerBatch()
-
-      // Size-full: always flush — the batch's composition is already maximal.
-      // Exception: below the floor on a min-count-dispatching queue the size
-      // caps never flush. maxItems cannot trip (the floor is clamped to it),
-      // so this is the character cap — honoring it would cap the batch below
-      // the floor the user asked for (two ~1000-char paragraphs already fill
-      // a 2500-char cap) and minItemsPerBatch would never be reached.
-      if (this.shouldFlushBatch(batch) && !(minCountDispatches && underMin)) {
-        batchesToFlush.push(batchKey)
-        continue
-      }
-
-      // Min-count dispatch (dispatchAtMinCount queues): a batch that reached
-      // minItemsPerBatch goes at the first near dispatch slot — immediately
-      // when the limiter is idle — without waiting out the rest of its window.
-      // "满足了再发": the window only bounds how long a below-min batch keeps
-      // accumulating. While the gate is backed up the batch falls through and
-      // keeps composing, so the slot is spent on the largest batch ready so far.
-      if (minCountDispatches && !underMin && gateHasSlot) {
-        batchesToFlush.push(batchKey)
-        continue
-      }
-
-      // Time the batch stops composing and goes, whether because the
-      // accumulation window elapsed or because its earliest deadline is closer.
-      // A below-min batch may hold past its window for the deadline only while
-      // dispatch is contended. With a free slot the hold buys nothing but late
-      // subtitles: the request could already be in flight and land inside the
-      // look-ahead window instead of at the playhead.
-      const holdForComposition = underMin && !gateHasSlot
-      const readyAtMs = this.batchReadyAtMs(batchKey, batch, holdForComposition)
-
-      if (now >= readyAtMs && (underMin || gateHasSlot)) {
-        // Below min the gate is ignored: waiting for a slot would not compose
-        // a bigger batch, only delay the one already due. At or above min the
-        // batch dispatches at the first near slot — immediately when the
-        // limiter is idle. While the gate is backed up, flushing earlier would
-        // not start the request any sooner, it would only freeze the batch's
-        // composition.
-        batchesToFlush.push(batchKey)
-        continue
-      }
-
-      // When to look again. A batch whose window elapsed waits on the limiter;
-      // a batch held for its deadline — or holding to compose while a
-      // dispatchAtMinCount dispatch waits for a slot — must additionally wake
-      // the moment a slot appears, or it sleeps through exactly the idle
-      // capacity that makes prefetching free.
-      let wakeMs: number
-      if (now >= readyAtMs) {
-        wakeMs = Math.min(etaMs - this.batchDelay, MAX_GATE_POLL_MS)
-      } else if (holdForComposition || (minCountDispatches && !underMin)) {
-        wakeMs = Math.min(readyAtMs - now, Math.max(0, etaMs - this.batchDelay), MAX_GATE_POLL_MS)
-      } else {
-        // Still composing: wake when the window closes. A deadline closer than
-        // the window already shortened readyAtMs above, and new arrivals
-        // reschedule sooner on their own.
-        wakeMs = readyAtMs - now
-      }
-      nextWakeMs = Math.min(nextWakeMs, Math.max(wakeMs, 0), MAX_HOLD_WAKE_MS)
+      batches.push({
+        key: batchKey,
+        itemCount: batch.tasks.length,
+        totalCharacters: batch.totalCharacters,
+        createdAt: batch.createdAt,
+        lastArrivalAtMs: batch.lastArrivalAtMs,
+        earliestDueAt: this.earliestRawDueAt(batch),
+      })
     }
 
-    for (const batchKey of batchesToFlush) {
+    const { flushKeys, nextWakeMs } = decideFlushes({
+      now: Date.now(),
+      gateEtaMs: this.dispatchGate?.nextDispatchEtaMs() ?? 0,
+      batches,
+      config: {
+        maxCharactersPerBatch: this.maxCharactersPerBatch,
+        maxItemsPerBatch: this.maxItemsPerBatch,
+        minItemsPerBatch: this.effectiveMinItemsPerBatch(),
+        batchDelay: this.batchDelay,
+        dispatchAtMinCount: this.dispatchAtMinCount,
+      },
+      getDueMarginMs: (batchKey) => this.dueMarginMs(batchKey),
+    })
+
+    for (const batchKey of flushKeys) {
       this.flushPendingBatchByKey(batchKey)
     }
 
@@ -470,13 +407,6 @@ export class BatchQueue<T, R, TProvider = unknown> {
     existingBatch.lastArrivalAtMs = Date.now()
   }
 
-  private shouldFlushBatch(batch: PendingBatch<T, R>): boolean {
-    return (
-      batch.tasks.length >= this.maxItemsPerBatch ||
-      batch.totalCharacters >= this.maxCharactersPerBatch
-    )
-  }
-
   // A user (or a racing hot-update) can set min above max; gating can never
   // exceed the batch's own capacity, so clamp instead of holding forever.
   private effectiveMinItemsPerBatch(): number {
@@ -499,67 +429,21 @@ export class BatchQueue<T, R, TProvider = unknown> {
   }
 
   /**
-   * The moment a batch stops composing: the batchDelay window closes, or —
-   * when an item's deadline is closer — the deadline minus the round-trip
-   * margin the batch needs to still land in time.
-   *
-   * `holdForComposition` (a below-min batch with no dispatch slot to take) is
-   * the only case where a far deadline keeps the batch open past its window;
-   * everywhere else a deadline can only cut the wait short — and a deadline
-   * already missed at batch creation cannot even do that.
+   * Raw absolute deadline of this batch's earliest-due item, or undefined when
+   * the queue carries no deadlines. Computed per schedule() pass because
+   * cancellations can remove the earliest item; the margin is applied later, in
+   * the scheduler, so every batch is judged by the same round-trip reservation.
    */
-  private batchReadyAtMs(
-    batchKey: string,
-    batch: PendingBatch<T, R>,
-    holdForComposition: boolean,
-  ): number {
-    // Min-count-dispatching queues run a ROLLING compose window: it closes
-    // batchDelay after the LATEST arrival, so a trickle keeps one batch
-    // composing (up to the floor / size caps) instead of shipping a small
-    // fragment every window. Every other queue — notably subtitles, whose
-    // window doubles as the burst-compose window — keeps the fixed age-based
-    // window from createdAt.
-    const windowAnchorMs = this.minCountDispatches() ? batch.lastArrivalAtMs : batch.createdAt
-    const byWindow = windowAnchorMs + this.batchDelay
-    const dueDispatchMs = this.earliestDueDispatchMs(batchKey, batch)
-
-    if (dueDispatchMs === null) {
-      return byWindow
-    }
-    if (holdForComposition) {
-      // Composing past the window is worth at most MAX_COMPOSITION_HOLD_MS of
-      // batch age: a far deadline must not pin the batch until playback nears,
-      // or the look-ahead prefetch it serves silently never happens while the
-      // dispatcher is busy. The window itself still wins if it is longer.
-      const holdCapMs = Math.max(byWindow, batch.createdAt + MAX_COMPOSITION_HOLD_MS)
-      return Math.min(Math.max(byWindow, dueDispatchMs), holdCapMs)
-    }
-    // A deadline that was already missed when the batch was created can no
-    // longer be met, so it must NOT preempt the window: the cue is late either
-    // way, and waiting it out is what lets a burst of arrivals (cold start, a
-    // seek landing) compose into full batches instead of shipping one request
-    // per cue. A deadline still ahead of the batch keeps preempting it, to
-    // exactly the time left.
-    return dueDispatchMs <= batch.createdAt ? byWindow : Math.min(byWindow, dueDispatchMs)
-  }
-
-  /**
-   * When the batch's earliest-due item must be dispatched by (its deadline
-   * minus the due margin), or null when the queue carries no deadlines — the
-   * batch then holds for the accumulation window exactly as before. Computed
-   * per schedule() pass: cancellations can remove the earliest item.
-   */
-  private earliestDueDispatchMs(batchKey: string, batch: PendingBatch<T, R>): number | null {
-    if (!this.getBatchDueAt) return null
-    const marginMs = this.dueMarginMs(batchKey)
+  private earliestRawDueAt(batch: PendingBatch<T, R>): number | undefined {
+    if (!this.getBatchDueAt) return undefined
     let earliest = Infinity
     for (const task of batch.tasks) {
       const dueAt = this.getBatchDueAt(task.data)
       if (dueAt !== undefined) {
-        earliest = Math.min(earliest, dueAt - marginMs)
+        earliest = Math.min(earliest, dueAt)
       }
     }
-    return earliest === Infinity ? null : earliest
+    return earliest === Infinity ? undefined : earliest
   }
 
   /**

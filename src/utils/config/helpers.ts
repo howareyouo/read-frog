@@ -1,29 +1,22 @@
 import type { Config } from "@/types/config/config"
 import type { LanguageDetectionMode } from "@/types/config/language-detection"
-import type {
-  APIProviderConfig,
-  LLMProviderConfig,
-  ProviderConfig,
-  ProvidersConfig,
-} from "@/types/config/provider"
+import type { APIProviderConfig, LLMProviderConfig, ProvidersConfig } from "@/types/config/provider"
 import { isAPIProviderConfig, isLLMProviderConfig } from "@/types/config/provider"
 import type { FeatureKey } from "@/utils/constants/feature-providers"
 import { FEATURE_KEYS, FEATURE_PROVIDER_DEFS } from "@/utils/constants/feature-providers"
 import { getSelectionToolbarActions, patchSelectionToolbarAction } from "@/utils/custom-actions"
-import { getProviderIdsForCapability } from "@/utils/providers/provider-registry"
+import {
+  getProviderConfigById,
+  getProviderIdsForCapability,
+} from "@/utils/providers/provider-registry"
+
+export { getProviderConfigById }
 
 function getEnabledProviderIdsForCapability(
   capability: FeatureKey | "languageDetection" | "customAction",
   providersConfig: ProvidersConfig,
 ): string[] {
   return getProviderIdsForCapability(capability, providersConfig, { requireEnable: true })
-}
-
-export function getProviderConfigById<T extends ProviderConfig>(
-  providersConfig: T[],
-  providerId: string,
-): T | undefined {
-  return providersConfig.find((p) => p.id === providerId)
 }
 
 export function getLLMProvidersConfig(providersConfig: ProvidersConfig): LLMProviderConfig[] {

@@ -4,11 +4,7 @@ import type { SubtitlePromptContext } from "@/types/content"
 import { Sha256Hex } from "@/utils/hash"
 import { prepareTranslationText } from "@/utils/host/translate/text-preparation"
 import type { SerializableProviderRef } from "@/utils/providers/provider-ref"
-import {
-  buildSubtitleHash,
-  buildSubtitleHashComponents,
-  buildSubtitlesSummaryContextHash,
-} from "./subtitles"
+import { buildSubtitleHashComponents, buildSubtitlesSummaryContextHash } from "./subtitles"
 
 // getSubtitlesTranslatePrompt falls back to DEFAULT_CONFIG when the cache is
 // empty, so a null config keeps the LLM path deterministic without a fixture.
@@ -136,16 +132,17 @@ describe("buildSubtitleHashComponents", () => {
   })
 
   it("produces a stable end-to-end cue key that tracks the language pair", async () => {
-    const base = await buildSubtitleHash("Hello", true, langConfig, false, noContext, "")
-    const again = await buildSubtitleHash("Hello", true, langConfig, false, noContext, "")
-    const otherPair = await buildSubtitleHash(
-      "Hello",
-      true,
-      { sourceCode: "eng", targetCode: "jpn" } as unknown as Config["language"],
-      false,
-      noContext,
-      "",
-    )
+    const hashFor = async (languages: Config["language"]) =>
+      Sha256Hex(
+        ...(await buildSubtitleHashComponents("Hello", true, languages, false, noContext, "")),
+      )
+
+    const base = await hashFor(langConfig)
+    const again = await hashFor(langConfig)
+    const otherPair = await hashFor({
+      sourceCode: "eng",
+      targetCode: "jpn",
+    } as unknown as Config["language"])
 
     expect(again).toBe(base)
     expect(otherPair).not.toBe(base)

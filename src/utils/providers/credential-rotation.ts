@@ -6,6 +6,7 @@ import {
   isQueueFatalRequestErrorMeta,
   isRateLimitRequestError,
 } from "@/utils/request/retry-policy"
+import { createKeyedCursor } from "./keyed-cursor"
 import {
   isProviderCoolingDown,
   markProviderCoolingDown,
@@ -48,8 +49,8 @@ export interface CredentialFailure {
  * requests run on the same JS thread, so the increments are atomic with
  * respect to dispatch — same reasoning as the feature-level round robin.
  */
-const keyRoundRobinCounters = new Map<string, number>()
-const modelRoundRobinCounters = new Map<string, number>()
+const keyCursor = createKeyedCursor<string>()
+const modelCursor = createKeyedCursor<string>()
 
 /**
  * Credential cooldowns share the provider cooldown maps under composite ids.
@@ -129,24 +130,13 @@ export function pickNextCredential(providerConfig: LLMProviderConfig): RotatedCr
   return {
     apiKey:
       availableApiKeys.length > 0
-        ? nextInRoundRobin(keyRoundRobinCounters, providerId, availableApiKeys)
+        ? availableApiKeys[keyCursor.nextIndex(providerId, availableApiKeys.length)]
         : undefined,
     modelId:
       availableModelIds.length > 0
-        ? nextInRoundRobin(modelRoundRobinCounters, providerId, availableModelIds)
+        ? availableModelIds[modelCursor.nextIndex(providerId, availableModelIds.length)]
         : undefined,
   }
-}
-
-function nextInRoundRobin(
-  counters: Map<string, number>,
-  providerId: string,
-  values: string[],
-): string {
-  const prev = counters.get(providerId) ?? -1
-  const next = (prev + 1) % values.length
-  counters.set(providerId, next)
-  return values[next]!
 }
 
 /**

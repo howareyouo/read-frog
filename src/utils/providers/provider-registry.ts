@@ -38,6 +38,18 @@ export type ProviderRefForCapability<C extends ProviderCapability> = ResolvedPro
 export type CustomActionProviderRef = ProviderRefForCapability<"customAction">
 export type SelectionTranslationProviderRef = ProviderRefForCapability<"selectionTranslation">
 
+/**
+ * The provider config with the given id, or undefined. Lives here (the provider
+ * module) so every provider lookup can route through one function without
+ * importing `config/helpers` — which itself imports this module.
+ */
+export function getProviderConfigById<T extends ProviderConfig>(
+  providersConfig: T[],
+  providerId: string,
+): T | undefined {
+  return providersConfig.find((provider) => provider.id === providerId)
+}
+
 function getLocalProviderPredicateForCapability<C extends ProviderCapability>(
   capability: C,
 ): ProviderConfigPredicate<ProviderConfigForCapability<C>> {
@@ -70,7 +82,7 @@ export function doesProviderSupportsCapability(
   providerId: string,
   options: { requireEnable?: boolean } = {},
 ): boolean {
-  const providerConfig = providersConfig.find((provider) => provider.id === providerId)
+  const providerConfig = getProviderConfigById(providersConfig, providerId)
   if (!providerConfig) {
     return false
   }
@@ -102,7 +114,7 @@ export function resolveProviderRefForCapability<C extends ProviderCapability>(
   providersConfig: ProvidersConfig,
   providerId: string,
 ): ProviderRefForCapability<C> | null {
-  const providerConfig = providersConfig.find((provider) => provider.id === providerId)
+  const providerConfig = getProviderConfigById(providersConfig, providerId)
   if (!providerConfig) {
     return null
   }

@@ -6,6 +6,7 @@ import { filterCoolingDownProviders } from "@/utils/providers/provider-cooldown"
 import type { SerializableProviderRef } from "@/utils/providers/provider-ref"
 import { serializeProviderRef } from "@/utils/providers/provider-ref"
 import { resolveProviderRefForCapability } from "@/utils/providers/provider-registry"
+import { createKeyedCursor } from "./keyed-cursor"
 
 /**
  * Route Re-segment (AI subtitle segmentation) requests to the fastest models.
@@ -45,15 +46,13 @@ const latencyStates = new Map<string, LatencyState>()
 /**
  * Round-robin cursor shared across selection calls. The pool it indexes into can
  * change between calls (exploring everything, then the fastest three), but a
- * single monotonically advancing counter is enough to spread chunks across
+ * single monotonically advancing cursor is enough to spread chunks across
  * whatever the current pool is.
  */
-let routerCursor = -1
+let routerCursor = createKeyedCursor<"router">()
 
 function nextRouterIndex(length: number): number {
-  if (length <= 0) return -1
-  routerCursor = (routerCursor + 1) % length
-  return routerCursor
+  return routerCursor.nextIndex("router", length)
 }
 
 /** Stable identity for a promptable provider+model pair, or null if it has no model. */
@@ -186,5 +185,5 @@ export function getSegmentationLatencySnapshot(): SegmentationLatencySnapshot[] 
 /** Clear all measured state and the round-robin cursor (tests only). */
 export function __resetSegmentationRouterForTests(): void {
   latencyStates.clear()
-  routerCursor = -1
+  routerCursor = createKeyedCursor<"router">()
 }
