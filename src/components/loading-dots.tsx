@@ -17,7 +17,7 @@ export default function LoadingDots({ className, strong = false }: LoadingDotsPr
         <div
           key={i}
           className={cn(
-            "size-1.5 rounded-full bg-black dark:bg-white",
+            "size-1 rounded-full bg-black dark:bg-white",
             strong ? "animate-loading-dots-lg" : "animate-bounce",
           )}
           style={{
