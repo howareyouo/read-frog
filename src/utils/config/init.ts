@@ -68,12 +68,11 @@ export async function initializeConfig(): Promise<InitializeConfigResult> {
 
   if (import.meta.env.DEV) {
     config = applyAPIKeysFromEnv(config).config
-    config = applyDevBetaExperience(config).config
   }
 
   // Always persist on init: safeParse rebuilds the config object (so a
   // reference comparison can never detect "unchanged"), and the DEV block may
-  // patch env keys / the beta flag. Refreshing the store on every background
+  // patch env keys. Refreshing the store on every background
   // start is what keeps schema upgrades and DEV patches durable.
   await storage.setItem<Config>(CONFIG_STORAGE_ITEM, config)
   await storage.setMeta<ConfigMeta>(CONFIG_STORAGE_ITEM, {
@@ -113,23 +112,6 @@ function applyAPIKeysFromEnv(config: Config): { config: Config; changed: boolean
     config: {
       ...config,
       providersConfig,
-    },
-    changed: true,
-  }
-}
-
-function applyDevBetaExperience(config: Config): { config: Config; changed: boolean } {
-  if (config.betaExperience.enabled) {
-    return { config, changed: false }
-  }
-
-  return {
-    config: {
-      ...config,
-      betaExperience: {
-        ...config.betaExperience,
-        enabled: true,
-      },
     },
     changed: true,
   }

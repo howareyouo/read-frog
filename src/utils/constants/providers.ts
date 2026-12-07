@@ -15,13 +15,11 @@ import type {
 import {
   API_PROVIDER_TYPES,
   CUSTOM_MODEL_PLACEHOLDER,
-  DEDICATED_LLM_PROVIDER_TYPES,
   isAPIProviderConfig,
   isCustomModelOnlyProvider,
   NON_API_TRANSLATE_PROVIDERS_MAP,
   PROTOCOL_COMPATIBLE_LLM_PROVIDER_TYPES,
   PURE_API_PROVIDER_TYPES,
-  TRANSLATE_PROVIDER_TYPES,
 } from "@/types/config/provider"
 import type { Theme } from "@/types/config/theme"
 import { pick } from "@/types/utils"
@@ -158,8 +156,6 @@ export function buildDefaultProviderConfigList(): ProvidersConfig {
   })
 }
 
-export const TRANSLATE_PROVIDER_ITEMS = pick(PROVIDER_ITEMS, TRANSLATE_PROVIDER_TYPES)
-
 export const API_PROVIDER_ITEMS = pick(PROVIDER_ITEMS, API_PROVIDER_TYPES)
 
 const PROVIDER_NAME_I18N_KEYS = {
@@ -175,10 +171,6 @@ export function getProviderItemName(providerType: APIProviderTypes): string {
 }
 
 export const PROVIDER_GROUPS = {
-  builtInProviders: {
-    types: DEDICATED_LLM_PROVIDER_TYPES,
-    tutorialSlug: "built-in-providers",
-  },
   compatibleProviders: {
     types: PROTOCOL_COMPATIBLE_LLM_PROVIDER_TYPES,
     tutorialSlug: "openai-compatible-providers",

@@ -25,7 +25,6 @@ import { setUpDirectTranslate } from "./direct-translate"
 import { setupIframeInjection } from "./iframe-injection"
 import { setUpLanguageDetectionMessageHandlers } from "./language-detection"
 import { setupLLMGenerateTextMessageHandlers } from "./llm-generate-text"
-import { initMockData } from "./mock-data"
 import { proxyFetch } from "./proxy-fetch"
 import { setUpSubtitlesTranslationQueue, setUpWebPageTranslationQueue } from "./translation-queues"
 import { translationMessage } from "./translation-signal"
@@ -121,7 +120,6 @@ export default defineBackground({
 
     proxyFetch()
     setupLLMGenerateTextMessageHandlers()
-    void initMockData()
 
     // Setup on-demand iframe injection after page translation is enabled.
     setupIframeInjection()

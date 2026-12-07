@@ -33,10 +33,6 @@ function usesIconFont(fontFamily: string): boolean {
   )
 }
 
-export function isEditable(element: HTMLElement): boolean {
-  return element.tagName === "INPUT" || element.tagName === "TEXTAREA" || element.isContentEditable
-}
-
 // shallow means only check the node itself, not the children
 // if a shallow inline node has children are block node, then it's block node rather than inline node
 export function isShallowInlineTransNode(node: Node, config?: Config): boolean {
@@ -102,15 +98,6 @@ export function isShallowInlineHTMLElement(
 }
 
 // Note: !(inline node) != block node because of `notranslate` class and all cases not in the if else block
-export function isShallowBlockTransNode(node: Node, config?: Config): boolean {
-  if (isTextNode(node)) {
-    return false
-  } else if (isHTMLElement(node)) {
-    return isShallowBlockHTMLElement(node, undefined, config)
-  }
-  return false
-}
-
 export function isShallowBlockHTMLElement(
   element: HTMLElement,
   computedStyle?: CSSStyleDeclaration,
@@ -183,11 +170,6 @@ export function isSiteRuleForceBlockStyleElement(element: HTMLElement, config: C
 export function isSiteRuleForceInlineNodeElement(element: HTMLElement, config: Config): boolean {
   const { forceInlineNodeSelector } = getEffectiveSiteRule(config, window.location.href)
   return matchesOptionalSelector(element, forceInlineNodeSelector)
-}
-
-export function isSiteRuleForceInlineStyleElement(element: HTMLElement, config: Config): boolean {
-  const { forceInlineStyleSelector } = getEffectiveSiteRule(config, window.location.href)
-  return matchesOptionalSelector(element, forceInlineStyleSelector)
 }
 
 export function isSiteRulePreserveTextElement(element: HTMLElement, config: Config): boolean {

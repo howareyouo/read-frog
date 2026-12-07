@@ -143,9 +143,6 @@ export const DEFAULT_CONFIG: Config = {
     },
     customActions: [],
   },
-  betaExperience: {
-    enabled: false,
-  },
   contextMenu: {
     enabled: true,
   },

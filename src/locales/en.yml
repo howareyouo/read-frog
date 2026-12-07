@@ -346,11 +346,6 @@ options:
           confirm: Confirm
           cancel: Cancel
           description: This operation will clear all your custom configurations and reset them to default values. Please confirm.
-    userExperience:
-      title: User experience
-      beta:
-        title: Beta experience
-        description: Turn on experimental features that may still be unstable
   shortcuts:
     title: Shortcuts
     pageDescription: Set the keys that trigger translation while you read.

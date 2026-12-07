@@ -76,16 +76,6 @@ export function isCustomModelOnlyProvider(
   return CUSTOM_MODEL_ONLY_PROVIDER_TYPES.includes(provider)
 }
 
-// Dedicated @ai-sdk/* provider packages were removed; every remaining LLM
-// provider speaks the OpenAI-compatible protocol through @ai-sdk/openai-compatible.
-export const DEDICATED_LLM_PROVIDER_TYPES = [] as const satisfies Readonly<
-  Exclude<LLMProviderTypes, ProtocolCompatibleLLMProviderTypes>[]
->
-export type DedicatedLLMProviderTypes = (typeof DEDICATED_LLM_PROVIDER_TYPES)[number]
-export function isDedicatedLLMProvider(provider: string): provider is DedicatedLLMProviderTypes {
-  return (DEDICATED_LLM_PROVIDER_TYPES as readonly string[]).includes(provider)
-}
-
 export const API_PROVIDER_TYPES = [
   ...LLM_PROVIDER_TYPES,
   "deeplx",

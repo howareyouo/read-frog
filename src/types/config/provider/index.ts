@@ -18,7 +18,6 @@ import type {
 } from "./schemas"
 
 export * from "./constants"
-export * from "./provider-specific-settings"
 export * from "./schemas"
 
 export function isTranslateProviderConfig(

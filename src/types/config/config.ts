@@ -45,11 +45,6 @@ const selectionToolbarSchema = z.object({
   customActions: selectionToolbarCustomActionsSchema,
 })
 
-// beta experience schema
-const betaExperienceSchema = z.object({
-  enabled: z.boolean(),
-})
-
 // context menu schema
 const contextMenuSchema = z.object({
   enabled: z.boolean(),
@@ -114,7 +109,6 @@ export const configSchema = z
     pageTranslation: translateConfigSchema,
     languageDetection: languageDetectionConfigSchema,
     selectionToolbar: selectionToolbarSchema,
-    betaExperience: betaExperienceSchema,
     contextMenu: contextMenuSchema,
     inputTranslation: inputTranslationSchema,
     videoSubtitles: videoSubtitlesSchema,

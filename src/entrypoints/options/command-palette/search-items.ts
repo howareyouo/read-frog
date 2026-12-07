@@ -84,13 +84,6 @@ export const SEARCH_ITEMS: SearchItem[] = [
     descriptionKey: "options.preference.config.reset.description",
     pageKey: "options.preference.title",
   },
-  {
-    sectionId: "beta-experience",
-    route: "/preference",
-    titleKey: "options.preference.userExperience.beta.title",
-    descriptionKey: "options.preference.userExperience.beta.description",
-    pageKey: "options.preference.title",
-  },
 
   // Shortcuts page
   {
