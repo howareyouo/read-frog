@@ -318,7 +318,7 @@ async function createTranslationQueues<TContext>(config: TranslationQueueSetupCo
       const earliestScheduleAt = Math.min(...dataList.map((d) => d.scheduleAt))
       const totalCharacters = dataList.reduce((sum, d) => sum + d.text.length, 0)
       const timeoutMs = Math.min(
-        60_000 + totalCharacters * BATCH_TIMEOUT_PER_CHAR_MS,
+        90_000 + totalCharacters * BATCH_TIMEOUT_PER_CHAR_MS,
         MAX_BATCH_TIMEOUT_MS,
       )
 
