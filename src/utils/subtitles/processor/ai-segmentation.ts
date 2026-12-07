@@ -1,6 +1,10 @@
 import { MAX_CUE_DURATION_MS, MAX_GAP_MS, MIN_CUE_DURATION_MS } from "@/utils/constants/subtitles"
 import { sendMessage } from "@/utils/message"
 import type { SerializableProviderRef } from "@/utils/providers/provider-ref"
+import {
+  recordSegmentationFailure,
+  recordSegmentationResponseTime,
+} from "@/utils/providers/segmentation-provider-router"
 import { WHITESPACE_PATTERN } from "@/utils/subtitles/text"
 import type { SubtitlesFragment } from "../types"
 import { optimizeSubtitles } from "./optimizer"
@@ -285,7 +289,9 @@ export async function segmentChunkWithFallback(
 /**
  * Perform AI segmentation on a block of subtitle fragments.
  *
- * `providerRef` is resolved once per session/run by the caller.
+ * `providerRef` is resolved by the caller — per chunk for the live pipeline and
+ * the SRT export, so the fastest-model router can spread cuts and have its
+ * timings fed back here.
  */
 export async function aiSegmentBlock(
   fragments: SubtitlesFragment[],
@@ -303,10 +309,20 @@ export async function aiSegmentBlock(
 
   const jsonContent = formatFragmentsToJson(cleanedFragments)
 
-  const segmentedVtt = await sendMessage("aiSegmentSubtitles", {
-    jsonContent,
-    providerRef,
-  })
+  // Time the round trip so the router can rank providers by how fast they
+  // actually cut a chunk, and note a throw so a broken pair ages out.
+  const startedAt = performance.now()
+  let segmentedVtt: string
+  try {
+    segmentedVtt = await sendMessage("aiSegmentSubtitles", {
+      jsonContent,
+      providerRef,
+    })
+  } catch (error) {
+    recordSegmentationFailure(providerRef)
+    throw error
+  }
+  recordSegmentationResponseTime(providerRef, performance.now() - startedAt)
 
   const segmentedFragments = parseSimplifiedVttToFragments(segmentedVtt)
 

@@ -5,13 +5,11 @@ import { TRANSLATE_LEAD_MS } from "@/utils/constants/subtitles"
 import { getErrorMessage } from "@/utils/error/message"
 import { i18n } from "@/utils/i18n"
 import { sendMessage } from "@/utils/message"
-import {
-  hasUsableFeatureProvider,
-  resolveRotatingProviderRefForFeature,
-} from "@/utils/providers/feature-provider-resolver"
+import { hasUsableFeatureProvider } from "@/utils/providers/feature-provider-resolver"
 import type { SerializableProviderRef } from "@/utils/providers/provider-ref"
 import { canProviderRefGenerateText, serializeProviderRef } from "@/utils/providers/provider-ref"
 import { resolveProviderRefForCapability } from "@/utils/providers/provider-registry"
+import { resolveFastestSegmentationProviderRef } from "@/utils/providers/segmentation-provider-router"
 import { normalizePromptContextValue } from "@/utils/translation-identity"
 import type { SubtitlesFragment } from "../types"
 
@@ -52,31 +50,20 @@ export async function resolveSubtitlesProviderRef(
 }
 
 /**
- * The next AI-segmentation provider in the feature's rotation.
+ * The next AI-segmentation provider.
  *
- * Callers used to hand segmentation the primary ref above, which reads
- * `videoSubtitles.providers[0]` — so every chunk of every video was cut by the
- * one interface at the top of the list while the other keys sat idle, and a
- * pure-translate primary (Microsoft / Google / DeepLX) was handed a prompt it
- * cannot answer. Segmentation is a generation, so it takes the same selection
- * the translation batch queue uses: rotate over every enabled provider, keep
- * only the ones that can take a prompt, and route around the ones cooling down
- * from a 429 or a credential rejection.
- *
- * Resolved per chunk, not per session — a session-long ref is a session-long
- * pin on whichever provider the rotation happened to land on first.
+ * Segmentation chunks are the heavy requests, so instead of rotating blind this
+ * defers to {@link resolveFastestSegmentationProviderRef}: it times each
+ * `(provider, model)` pair and then rotates only among the three fastest, while
+ * still skipping pure translators, cooling-down providers and pairs that keep
+ * failing. Resolved per chunk, not per session — a session-long ref would pin
+ * every cut to whichever provider happened to be fast at first.
  *
  * Null means nothing can serve it right now (no LLM selected, or every
  * candidate is cooling); callers fall back to rule-based segmentation.
  */
 export function resolveSegmentationProviderRef(config: Config): SerializableProviderRef | null {
-  const resolved = resolveRotatingProviderRefForFeature("videoSubtitles", config, {
-    requireLLM: true,
-  })
-  if (!resolved) {
-    return null
-  }
-  return serializeProviderRef(resolved.config)
+  return resolveFastestSegmentationProviderRef(config)
 }
 
 export async function fetchSubtitlesSummary(
